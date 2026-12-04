@@ -87,10 +87,11 @@ with many exact repeats (retries, a dashboard's fixed prompts, popular questions
    included, prorated from bytes to tokens, minus this read, and keeps the old figure where larger
    (ADR-034). Applied to the recorded per-call counts (not a rerun), that is roughly 275,000
    tokens across the naive runs, a best case since Gemini's implicit cache is best effort.
-3. **Open: Gemini tool reorders are not diagnosed as `TOOL_REORDER`.** The Gemini adapter makes one
-   segment per `tools` entry, and most clients send one entry holding every declaration, so a
-   reorder looks like any other edit to that segment. Segmenting each function declaration would
-   allow the precise diagnosis.
+3. **Fixed: Gemini tool reorders were not diagnosed as `TOOL_REORDER`.** The Gemini adapter made
+   one segment per `tools` entry, and most clients send one entry holding every declaration, so a
+   reorder looked like any other edit to that segment. Each function declaration is now its own
+   segment, so the reorder is diagnosed `TOOL_REORDER` (ADR-035; corpus scenario
+   `declaration_shuffle`). The figures above are from the run before this fix.
 4. **Noted: retries count as semantic lookups.** A call the provider rejected (429, 503) is
    recorded with its semantic outcome, so `/pcg/metrics` showed 32 lookups for 30 questions.
 

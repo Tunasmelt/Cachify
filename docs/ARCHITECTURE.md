@@ -50,14 +50,14 @@ Contract:
 
 `Usage`: input, output, `cache_write | None`, `cache_read | None` (None = provider does not report; not 0).
 
-Rollout: anthropic-messages (Phase 1), openai-chat (Phase 2; covers OpenAI, Azure OpenAI, Groq, Together, Mistral, DeepSeek, xAI, OpenRouter, Fireworks, vLLM, Ollama, LM Studio, Gemini OpenAI-compat), openai-responses (M5.3; ADR-026: tools, `instructions`, then `input` items; requests that reference provider-held state are never semantically cached) and gemini (M5.4; ADR-027: the model and stream choice come from the route and reach the adapter as `:model`, `:stream`, `:alt` pseudo-headers). Bedrock/Vertex deferred (request signing).
+Rollout: anthropic-messages (Phase 1), openai-chat (Phase 2; covers OpenAI, Azure OpenAI, Groq, Together, Mistral, DeepSeek, xAI, OpenRouter, Fireworks, vLLM, Ollama, LM Studio, Gemini OpenAI-compat), openai-responses (M5.3; ADR-026: tools, `instructions`, then `input` items; requests that reference provider-held state are never semantically cached) and gemini (M5.4; ADR-027: the model and stream choice come from the route and reach the adapter as `:model`, `:stream`, `:alt` pseudo-headers; ADR-035: one tool segment per function declaration). Bedrock/Vertex deferred (request signing).
 
 A shared adapter conformance suite must pass for every adapter.
 
 Uses a shared `httpx.AsyncClient` with connection pooling.
 
 #### Upstream registry
-`PCG_UPSTREAMS` maps name to `{wire_format, base_url, auth_style}`, validated against an allowlist at startup. Clients pick one via `/u/{name}/...` or `x-pcg-upstream`. Bare `/v1/messages` and `/v1/chat/completions` use `PCG_DEFAULT_UPSTREAM`. No failover or load balancing.
+`PCG_UPSTREAMS` maps name to `{wire_format, base_url, auth_style, allow_http?}`, validated at startup: http or https only, never a link-local or cloud-metadata host, and plain http only to local or private hosts unless `allow_http` is set (ADR-033). Clients pick one via `/u/{name}/...` or `x-pcg-upstream`. Bare `/v1/messages` and `/v1/chat/completions` use `PCG_DEFAULT_UPSTREAM`. No failover or load balancing.
 
 ### 3. Stream Tee
 - Yields upstream SSE chunks to the client immediately while copying them to an internal buffer.
@@ -192,7 +192,7 @@ Access control: single-tenant deployment in v1. No Supabase/RLS (ADR-007). Admin
 
 | Var | Purpose |
 |---|---|
-| `PCG_UPSTREAMS` | Named upstreams: `{name: {wire_format, base_url, auth_style}}`, allowlisted at startup. |
+| `PCG_UPSTREAMS` | Named upstreams: `{name: {wire_format, base_url, auth_style, allow_http?}}`, validated at startup (ADR-033). |
 | `PCG_DEFAULT_UPSTREAM` | Upstream used by bare `/v1/messages` and `/v1/chat/completions`. |
 | `PCG_ADMIN_TOKEN` | Bearer token for `/pcg/*` admin routes (except `/pcg/health`). At least 16 characters; unset or shorter disables them (503). |
 | `PCG_DB_URL` | SQLite path or Postgres URL. Schema managed by Alembic (`migrations/`), applied at startup. |
@@ -211,7 +211,8 @@ Access control: single-tenant deployment in v1. No Supabase/RLS (ADR-007). Admin
 | `PCG_PROVIDER_CACHE_TTL_S` | Assumed provider cache TTL for EXPLICIT_BREAKPOINT classification (default 300). |
 | `PCG_AUTOPREFIX_CACHE_TTL_MAX_S` | AUTO_PREFIX classification: a gap beyond this is the only time `TTL_EXPIRED` is asserted, since those providers' lifetime is only a lower bound (ADR-017). Default 86400 (24 h). |
 | `PCG_LOG_MODE` | `off` \| `hash` \| `full`. |
-| `PCG_BODY_RETENTION_H` | Body retention window. |
+| `PCG_BODY_RETENTION_H` | Retention window for diff excerpts (default 24 h). |
+| `PCG_RETENTION_INTERVAL_S` | How often the retention job clears expired excerpts and, with the semantic cache off, expired stored bodies (default 300; ADR-033). |
 | `PCG_GATEWAY_URL` | Dashboard only: where the gateway's admin API listens (default `http://127.0.0.1:8080`). |
 | `PCG_DASHBOARD_INSECURE_COOKIE` | Dashboard only: `1` drops the cookie's `secure` flag so a production build works over plain http on localhost. |
 | `PCG_LINEAGE_WINDOW_REQUESTS`, `PCG_LINEAGE_WINDOW_S` | Prefix-inference window: compare against at most this many recent same-tenant, same-model requests (default 50) no older than this many seconds (default 3600). |
