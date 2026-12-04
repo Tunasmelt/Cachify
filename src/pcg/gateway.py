@@ -755,7 +755,10 @@ def create_app(
                 summary: StreamSummary | None = None
                 feed_failed = tee is None
                 try:
-                    async for chunk in upstream_response.aiter_raw():
+                    # Decoded bytes: the content-encoding header is not forwarded, so a
+                    # compressed upstream stream (Gemini gzips JSON-array streams) must
+                    # reach the client, and the tee, already decompressed.
+                    async for chunk in upstream_response.aiter_bytes():
                         if tee is not None:
                             feed_ok = guard(
                                 "stream_tee",

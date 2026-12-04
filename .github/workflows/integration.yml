@@ -29,3 +29,14 @@ jobs:
           PCG_VECTOR_URL: ${{ secrets.PCG_VECTOR_URL }}
           PCG_VECTOR_API_KEY: ${{ secrets.PCG_VECTOR_API_KEY }}
         run: uv run pytest -m integration --anthropic-live
+      - name: Run live Gemini tests
+        # Runs even when the Anthropic step fails; skipped when the secret is not set.
+        if: ${{ !cancelled() }}
+        env:
+          PCG_GEMINI_API_KEY: ${{ secrets.PCG_GEMINI_API_KEY }}
+        run: |
+          if [ -z "$PCG_GEMINI_API_KEY" ]; then
+            echo "PCG_GEMINI_API_KEY is not set; skipping the live Gemini tests"
+            exit 0
+          fi
+          uv run pytest -m gemini_live --gemini-live

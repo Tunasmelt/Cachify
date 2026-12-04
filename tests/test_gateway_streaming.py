@@ -1,3 +1,4 @@
+import gzip
 import logging
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
@@ -226,3 +227,31 @@ def test_streaming_api_key_is_absent_from_logs(caplog: pytest.LogCaptureFixture)
 
     assert response.content == content
     assert all(sentinel not in record.getMessage() for record in caplog.records)
+
+
+def test_compressed_upstream_stream_reaches_the_client_decoded() -> None:
+    content = fixture_bytes("stream_plain.sse")
+    completed: list[tuple[AnthropicStreamSummary | None, bool, bool]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        del request
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream", "content-encoding": "gzip"},
+            stream=ChunkedAsyncStream(gzip.compress(content)),
+        )
+
+    app = create_app(
+        make_settings(),
+        transport=httpx.MockTransport(handler),
+        on_stream_complete=lambda summary, truncated, failed: completed.append(
+            (summary, truncated, failed)
+        ),
+    )
+    with TestClient(app) as client:
+        response = client.post("/v1/messages", content=request_body())
+
+    assert "content-encoding" not in response.headers
+    assert response.content == content
+    summary = completed[0][0]
+    assert summary is not None and summary.complete is True
