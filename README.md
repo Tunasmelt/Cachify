@@ -152,6 +152,7 @@ uv run pcg report                      # per-session hit ratio, busts, tokens lo
 uv run pcg report --session my-agent --since 1h --usd-per-mtok 2.7
 uv run pcg busts --since 24h           # recent busts: diagnosis, segment, tokens lost, excerpt
 uv run pcg report --fixture tests/traces/basic.jsonl   # replay a JSONL trace, check expectations
+uv run pytest -m corpus                                # the bust-trace corpus (tests/corpus/)
 ```
 
 Every command takes `--json`. `--usd-per-mtok` is the price difference between uncached and cached
@@ -219,7 +220,7 @@ phase (`reviews/`). 23 of 29 milestones are done.
 | 3 | Classification of every request (HEALTHY / BUST / TTL_EXPIRED / ...), diagnosis rules, CLI | Done (gate: pass) |
 | 4 | Semantic response cache (embeddings, vector store, SSE replay, expiry) | Done (gate: pass) |
 | 5 | Admin API, dashboard, OpenAI Responses and Gemini adapters | Done (gate: pass) |
-| 6 | Bust-trace corpus, latency benchmark, Docker and deploy | Planned |
+| 6 | Bust-trace corpus, latency benchmark, Docker and deploy | In progress (M6.1 done) |
 
 ## Development
 

@@ -188,6 +188,19 @@ def test_explicit_reduced_read_after_change_is_bust() -> None:
     assert result is CacheClass.BUST
 
 
+def test_explicit_change_without_a_reduced_read_is_healthy() -> None:
+    # The change is before the breakpoint, but the read is no smaller than what the
+    # predecessor cached (another entry, e.g. a sibling session, covered it): nothing was lost.
+    result = classify(
+        request(read=4000),
+        previous(read=3000, write=1000),
+        diverged(1),
+        rows(breakpoint_at=2),
+        ANTHROPIC,
+    )
+    assert result is CacheClass.HEALTHY
+
+
 def test_explicit_change_after_the_last_breakpoint_does_not_bust() -> None:
     result = classify(
         request(read=4000),
