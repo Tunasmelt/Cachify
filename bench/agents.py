@@ -396,7 +396,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(result, indent=2, sort_keys=True), flush=True)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        text = json.dumps(results, indent=2, sort_keys=True) + "\n"
+        args.out.write_text(text, encoding="utf-8", newline="\n")
     return 0
 
 
