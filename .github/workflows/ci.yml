@@ -35,3 +35,62 @@ jobs:
         run: uv run python bench/latency.py --assert-p95-ms 15
       - name: Check package import
         run: uv run python -c "import pcg"
+
+  postgres:
+    # The store, migrations, corpus and gateway against a real Postgres (ADR-031).
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+        env:
+          POSTGRES_USER: pcg
+          POSTGRES_PASSWORD: ci-throwaway
+          POSTGRES_DB: pcg_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pcg -d pcg_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      PCG_TEST_POSTGRES_URL: postgresql+psycopg://pcg:ci-throwaway@127.0.0.1:5432/pcg_test
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "latest"
+      - name: Set up Python
+        run: uv python install 3.12
+      - name: Install dependencies
+        run: uv sync
+      - name: Postgres tests
+        run: uv run pytest -q -m postgres --postgres
+
+  docker:
+    # The image builds; publishing happens only in release.yml.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          push: false
+          tags: cachify:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Embed offline on a read-only filesystem as the image user
+        run: |
+          docker run --rm --read-only --tmpfs /tmp --cap-drop ALL cachify:ci python -c \
+            "from pcg.embedding import FastEmbedder; print(len(FastEmbedder(cache_dir='/opt/pcg/models').embed(['ok'])[0]))"
+      - name: Compose file is valid
+        run: |
+          PCG_POSTGRES_PASSWORD=x PCG_UPSTREAMS='{}' PCG_TENANT_HASH_SALT=x \
+            docker compose config --quiet

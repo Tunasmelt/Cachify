@@ -16,3 +16,11 @@ updates:
       # ADR-025: TypeScript stays on 6.x; Next's build-time type check uses the TS JS API.
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    schedule:
+      interval: "weekly"

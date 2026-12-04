@@ -1,0 +1,58 @@
+# Cachify gateway + Postgres (M6.3, ADR-031).
+#
+#   cp .env.example .env    # then set PCG_UPSTREAMS, PCG_TENANT_HASH_SALT, PCG_POSTGRES_PASSWORD
+#   docker compose up -d
+#
+# Only the variables listed below reach the gateway, never the whole .env file. The gateway
+# listens on 127.0.0.1:${PCG_PORT:-8080}; put a TLS-terminating proxy in front to expose it.
+
+name: cachify
+
+services:
+  db:
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pcg
+      POSTGRES_DB: pcg
+      POSTGRES_PASSWORD: ${PCG_POSTGRES_PASSWORD:?set PCG_POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "pcg", "-d", "pcg"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # No published port: only the gateway reaches the database.
+
+  gateway:
+    image: ghcr.io/tunasmelt/cachify:${PCG_IMAGE_TAG:-latest}
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${PCG_PORT:-8080}:8080"
+    environment:
+      PCG_DB_URL: postgresql+psycopg://pcg:${PCG_POSTGRES_PASSWORD}@db:5432/pcg
+      PCG_UPSTREAMS: ${PCG_UPSTREAMS:?set PCG_UPSTREAMS in .env}
+      PCG_DEFAULT_UPSTREAM: ${PCG_DEFAULT_UPSTREAM:-}
+      PCG_TENANT_HASH_SALT: ${PCG_TENANT_HASH_SALT:?set PCG_TENANT_HASH_SALT in .env}
+      PCG_ADMIN_TOKEN: ${PCG_ADMIN_TOKEN:-}
+      PCG_LOG_MODE: ${PCG_LOG_MODE:-hash}
+      PCG_BODY_RETENTION_H: ${PCG_BODY_RETENTION_H:-24}
+      PCG_SEMANTIC_CACHE: ${PCG_SEMANTIC_CACHE:-false}
+      PCG_SIM_THRESHOLD: ${PCG_SIM_THRESHOLD:-0.93}
+      PCG_VECTOR_BACKEND: ${PCG_VECTOR_BACKEND:-memory}
+      PCG_VECTOR_URL: ${PCG_VECTOR_URL:-}
+      PCG_VECTOR_API_KEY: ${PCG_VECTOR_API_KEY:-}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  pgdata:

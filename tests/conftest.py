@@ -26,6 +26,12 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=False,
         help="run tests that send small paid requests to the live Gemini API",
     )
+    parser.addoption(
+        "--postgres",
+        action="store_true",
+        default=False,
+        help="run tests against the throwaway Postgres database in PCG_TEST_POSTGRES_URL",
+    )
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -33,6 +39,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     skip_embed = pytest.mark.skip(reason="requires --embed-live")
     skip_qdrant = pytest.mark.skip(reason="requires --qdrant-live")
     skip_gemini = pytest.mark.skip(reason="requires --gemini-live")
+    skip_postgres = pytest.mark.skip(reason="requires --postgres")
     for item in items:
         if "integration" in item.keywords and not config.getoption("--anthropic-live"):
             item.add_marker(skip_integration)
@@ -42,3 +49,5 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             item.add_marker(skip_qdrant)
         if "gemini_live" in item.keywords and not config.getoption("--gemini-live"):
             item.add_marker(skip_gemini)
+        if "postgres" in item.keywords and not config.getoption("--postgres"):
+            item.add_marker(skip_postgres)
