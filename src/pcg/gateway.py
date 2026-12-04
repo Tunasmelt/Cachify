@@ -6,6 +6,7 @@ import re
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
+from functools import partial
 from time import perf_counter
 from urllib.parse import urlencode
 from uuid import uuid4
@@ -117,18 +118,22 @@ async def _insert_record(
     texts: Sequence[str] | None = None,
     text_cache: SegmentTextCache | None = None,
 ) -> None:
-    await asyncio.to_thread(
-        insert_with_lineage,
-        store,
-        record,
-        segment_rows,
-        window_requests=window_requests,
-        window_s=window_s,
-        classify=classify,
-        volatile=volatile,
-        texts=texts,
-        text_cache=text_cache,
-    )
+
+    def write() -> None:
+        with store.write_lock:
+            insert_with_lineage(
+                store,
+                record,
+                segment_rows,
+                window_requests=window_requests,
+                window_s=window_s,
+                classify=classify,
+                volatile=volatile,
+                texts=texts,
+                text_cache=text_cache,
+            )
+
+    await asyncio.to_thread(write)
 
 
 async def _migrate_store(store: RequestStore) -> bool:
@@ -269,6 +274,9 @@ def create_app(
                 default=None,
             )
 
+    # Stream records cut off by a disconnect are written by detached tasks (ADR-030).
+    pending_records: set[asyncio.Task[None]] = set()
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         nonlocal store
@@ -287,6 +295,8 @@ def create_app(
             try:
                 yield
             finally:
+                if pending_records:
+                    await asyncio.gather(*pending_records, return_exceptions=True)
                 if cleanup is not None:
                     cleanup.cancel()
                     with contextlib.suppress(asyncio.CancelledError):
@@ -754,6 +764,7 @@ def create_app(
             async def stream_body() -> AsyncIterator[bytes]:
                 summary: StreamSummary | None = None
                 feed_failed = tee is None
+                relayed = False
                 try:
                     # Decoded bytes: the content-encoding header is not forwarded, so a
                     # compressed upstream stream (Gemini gzips JSON-array streams) must
@@ -769,6 +780,7 @@ def create_app(
                             )
                             feed_failed = feed_failed or not feed_ok
                         yield chunk
+                    relayed = True
                 finally:
                     await aguard(
                         "stream_close",
@@ -832,7 +844,7 @@ def create_app(
                                 default=_NO_ROWS,
                             )
                             volatile, texts = analysis_inputs()
-                            await aguard(
+                            insert_args = (
                                 "record_insert",
                                 _insert_record,
                                 active_store,
@@ -844,8 +856,22 @@ def create_app(
                                 volatile,
                                 texts,
                                 text_cache,
-                                default=None,
                             )
+                            # Never inside the stream: the client's last byte must not wait for
+                            # the database (REQ-GW-04). Background tasks run after the response
+                            # but are skipped when the client disconnects, so a cut-off stream
+                            # gets a detached task, drained at shutdown (ADR-030).
+                            if relayed:
+                                guard(
+                                    "record_schedule",
+                                    background.add_task,
+                                    partial(aguard, *insert_args, default=None),
+                                    default=None,
+                                )
+                            else:
+                                task = asyncio.create_task(aguard(*insert_args, default=None))
+                                pending_records.add(task)
+                                task.add_done_callback(pending_records.discard)
                     guard(
                         "logging",
                         logger.info,
