@@ -130,6 +130,7 @@ Returns `RequestDetail`.
 | `session_id` | string or null |  |
 | `model` | string |  |
 | `upstream` | string |  |
+| `log_mode` | string | The busted request's log mode. |
 
 **`InvalidateRequest`**: Entries matching every given selector are deleted: the fingerprint, any of the tags, any of the ids.
 

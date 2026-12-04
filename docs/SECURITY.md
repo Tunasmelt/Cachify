@@ -25,7 +25,8 @@ Plain version: this gateway sees every prompt, every answer, and every API key t
 | Semantic cache | Cache poisoning (attacker seeds a bad answer that later matches others) | Tenant scoping; eligibility policy; high default threshold; invalidation API; optional "only cache from trusted sessions" flag. |
 | Semantic cache | Stale or harmful answers served | Mandatory expiry; tag invalidation; hit logging with source_request_id for traceability. |
 | Vector backend | Credential leak | Keys from env; never logged; least-privilege API key if backend supports it. |
-| Dashboard | XSS via rendered prompt content | Render as text, never HTML; CSP headers. |
+| Dashboard | XSS via rendered prompt content | Render as text, never HTML (React escaping, no `dangerouslySetInnerHTML`; tested with hostile excerpts); excerpts shown only for `full`-mode requests; CSP, `X-Frame-Options: DENY`, `nosniff`. The CSP allows inline scripts, which Next's hydration needs; a nonce-based CSP is a hardening follow-up. |
+| Dashboard | Admin token theft or session misuse | The token goes only to the dashboard server and the gateway: kept in an httpOnly, SameSite=strict, secure (production) cookie for 8 hours, never sent to page scripts. Sign-in is checked by the gateway. Server actions reject cross-origin posts (Next's Origin check). |
 | Dependencies | Supply-chain | Lockfile, `pip-audit`, pinned embedding model revision, Dependabot. |
 | CI/CD | Secret exfiltration via workflows or fork PRs | Secrets only in GitHub Actions secrets; `ci.yml` needs none; integration workflow is manual and never runs on fork PRs; workflow permissions default read-only; third-party actions pinned by SHA. |
 | Repo | Unreviewed or unscanned changes reach `main` | Branch protection: PR + required checks (ci incl. gitleaks) + Claude audit review; no force push. |

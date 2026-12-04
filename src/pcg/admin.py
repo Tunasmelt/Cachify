@@ -208,6 +208,7 @@ class BustListItem(BustItem):
     session_id: str | None
     model: str
     upstream: str
+    log_mode: str = Field(description="The busted request's log mode.")
 
 
 class BustPage(BaseModel):
