@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     vector_url: str | None = None
     vector_api_key: SecretStr | None = None
     embed_model: str = "BAAI/bge-small-en-v1.5"
+    embed_cache_dir: str | None = None  # where the pinned model is downloaded (ADR-008)
     sim_threshold: float = Field(default=0.85, ge=0, le=1)
     cache_ttl_s: int = Field(default=3600, gt=0)
     provider_cache_ttl_s: int = Field(default=300, gt=0)

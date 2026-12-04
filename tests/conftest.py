@@ -8,13 +8,19 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=False,
         help="run integration tests against live Anthropic services",
     )
+    parser.addoption(
+        "--embed-live",
+        action="store_true",
+        default=False,
+        help="run tests that download and run the real local embedding model (~70 MB)",
+    )
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    if config.getoption("--anthropic-live"):
-        return
-
     skip_integration = pytest.mark.skip(reason="requires --anthropic-live")
+    skip_embed = pytest.mark.skip(reason="requires --embed-live")
     for item in items:
-        if "integration" in item.keywords:
+        if "integration" in item.keywords and not config.getoption("--anthropic-live"):
             item.add_marker(skip_integration)
+        if "embed_live" in item.keywords and not config.getoption("--embed-live"):
+            item.add_marker(skip_embed)

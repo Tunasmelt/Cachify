@@ -52,10 +52,10 @@ Format: ID, date, status (Proposed | Accepted | Superseded by X), context, decis
 - Consequences: Tenant scoping enforced in application queries.
 
 ## ADR-008: Local embeddings by default
-- Date: 2026-09-25 · Status: Proposed
-- Context: Free, low latency, no extra API key; must fit vector store dimension limits.
-- Decision: Default to a small local embedding model; `Embedder` interface allows API models.
-- Consequences: Model download on first run; pin model version in config.
+- Date: 2026-09-25 · Status: Accepted 2026-12-04 (resolves OQ-2)
+- Context: Free, low latency, no extra API key, and prompts never leave the machine to be embedded; must fit vector store dimension limits.
+- Decision: `BAAI/bge-small-en-v1.5` (384 dimensions, MIT license) run locally by fastembed (ONNX, CPU). The ONNX export `Qdrant/bge-small-en-v1.5-onnx-Q` is downloaded with `huggingface_hub` at a pinned commit (`aa8f8b0`, recorded in `pcg/embedding.py`) into `PCG_EMBED_CACHE_DIR`, and fastembed loads that local copy, so a changed upstream repo cannot change the model. Only pinned models are accepted. Vectors are L2-normalized. The `Embedder` interface (`model_id`, `dim`, `embed`) leaves room for API models.
+- Consequences: ~70 MB download on first use. New runtime dependencies through fastembed (onnxruntime, tokenizers, huggingface-hub, numpy); `pip-audit` covers them. The Qdrant collection vector size is 384. Embedding is CPU-bound and synchronous, so the gateway must call it off the event loop. Changing the model later means a new collection (vectors are not comparable across models).
 
 ## ADR-009: Fail-open gateway
 - Date: 2026-09-25 · Status: Accepted
@@ -116,3 +116,9 @@ Format: ID, date, status (Proposed | Accepted | Superseded by X), context, decis
 - Context: A text diff needs the predecessor's segment text, which is not stored. SECURITY requires excerpts to obey `PCG_LOG_MODE` and every stored field to expire (G-5).
 - Decision: Only when the effective log mode is `full`, keep the text of recent requests' segments in a bounded in-memory LRU (bounded by request count and bytes, never persisted). At insert time, if the request diverges and the predecessor's text is in the LRU, compute a length-capped excerpt and store it in `bust_events.diff_excerpt` with an `expires_at` driven by `PCG_BODY_RETENTION_H`. In `hash` and `off` modes no text is kept anywhere and `diff_excerpt` is NULL.
 - Consequences: Excerpts survive restarts (they live in `bust_events`) but cannot be produced for a predecessor evicted from the LRU or sent before a restart; those rows have a divergence index and kind but a NULL excerpt. No new always-on storage of prompt text. A retention job for `bust_events` is needed by Phase 6.
+
+## ADR-019: Semantic cache scope for multi-turn conversations
+- Date: 2026-12-04 · Status: Accepted (resolves OQ-4)
+- Context: Embedding only the final user turn lets the same short question ("and in French?") match across conversations where it means different things. Embedding many turns dilutes the similarity signal.
+- Decision: Embed only the final user turn. Add a hash of every earlier turn (their `canon_hash` values in order) to the exact-match scope next to the ADR-005 fingerprint, so a hit needs the same tenant, model, system, tools and conversation history, plus a similar final question.
+- Consequences: Hits only within the same conversation prefix (typically a repeated first question, or retried and regenerated turns), never across different histories. Fewer hits, no out-of-context answers. Implemented with fingerprinting in M4.3.

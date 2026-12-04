@@ -51,7 +51,7 @@ Response headers:
 | OpenAI-compatible providers (Azure, Groq, Together, Mistral, DeepSeek, xAI, OpenRouter, vLLM, Ollama) | TBD | per-provider cache usage fields (may be absent, then NOT_REPORTED) | Not yet: verify per provider before relying on it. |
 | OpenAI Responses | TBD | `/v1/responses`, cached-token usage | Not yet: verify before Phase 5. |
 | Google Gemini | TBD | `generateContent`, `streamGenerateContent`, implicit caching usage (`cachedContentTokenCount`) | Not yet: verify before Phase 5. |
-| Qdrant | client version pinned in lockfile | collections, payload filters, local mode | Free-tier facts checked 2026-09-25 (1 GB free cluster). |
+| Qdrant | client version pinned in lockfile | collections, payload filters, local mode | Free-tier facts checked 2026-09-25 (1 GB free cluster). Connection to the new cluster tested 2026-12-04: `GET /collections` on port 6333 with the `api-key` header returns 200 (0 collections). |
 | Pinecone (optional) | SDK pinned | serverless index, namespaces, metadata filter | Free-tier facts checked 2026-09-25 (Starter: 2 GB, 5 indexes, 100 namespaces/index, ~40 KB metadata). |
 | Upstash Vector (optional) | SDK pinned | namespaces, metadata, data field | Free-tier facts checked 2026-09-25 (10K queries/day, 100 namespaces, 1536 max dims, 48 KB metadata). |
 
