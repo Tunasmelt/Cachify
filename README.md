@@ -112,6 +112,7 @@ returns `400`.
 | `x-pcg-cache: bypass` | Skip the semantic cache for this request (lookup and write). `x-pcg-semantic: bypass` does the same. |
 | `x-pcg-semantic: allow-high-temperature` | Use the semantic cache even above `PCG_SEMANTIC_MAX_TEMPERATURE`. |
 | `x-pcg-tags: a,b` | Tag the semantic cache entry this request writes, for invalidation by tag. |
+| `x-pcg-log: off\|hash\|full` | Lower the log mode for this request (never above `PCG_LOG_MODE`; unknown values mean `off`). `off` also skips the semantic cache. |
 
 The semantic cache is off unless `PCG_SEMANTIC_CACHE=true` (it needs `PCG_TENANT_HASH_SALT` and
 refuses `PCG_LOG_MODE=off`). A hit carries `x-pcg-semantic: hit` and `x-pcg-semantic-score`.

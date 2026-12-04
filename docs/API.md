@@ -8,7 +8,7 @@ updated: 2026-11-03
 # API
 
 ## Own API
-Generated from OpenAPI (`/openapi.json`) once Phase 5 lands. Until then, this is the planned surface. **Implemented today (Phase 4, M4.5):** `POST /v1/messages`, `POST /v1/chat/completions`, their `/u/{upstream}/` forms, the request headers `x-pcg-upstream`, `x-pcg-session`, `x-pcg-cache: bypass`, `x-pcg-semantic` and `x-pcg-tags`, the response headers `x-pcg-semantic: hit` and `x-pcg-semantic-score` (sent on semantic hits only), and the admin routes `GET /pcg/health` and `POST /pcg/cache/invalidate`. Everything else below (other proxy routes, `x-pcg-log`, `x-pcg-request-id`, the `miss|bypass|ineligible` values and the other admin routes) is not built yet.
+Generated from OpenAPI (`/openapi.json`) once Phase 5 lands. Until then, this is the planned surface. **Implemented today (Phase 4, M4.6):** `POST /v1/messages`, `POST /v1/chat/completions`, their `/u/{upstream}/` forms, the request headers `x-pcg-upstream`, `x-pcg-session`, `x-pcg-cache: bypass`, `x-pcg-semantic`, `x-pcg-tags` and `x-pcg-log`, the response headers `x-pcg-semantic: hit` and `x-pcg-semantic-score` (sent on semantic hits only), and the admin routes `GET /pcg/health` and `POST /pcg/cache/invalidate`. Everything else below (other proxy routes, `x-pcg-request-id`, the `miss|bypass|ineligible` values and the other admin routes) is not built yet.
 
 ### Proxy
 | Method | Path | Auth | Notes |
@@ -25,7 +25,7 @@ Request headers (optional):
 - `x-pcg-session: <id>`: explicit lineage.
 - `x-pcg-cache: bypass`: skip semantic cache lookup and write.
 - `x-pcg-semantic: bypass|allow-high-temperature` (comma-separated): `bypass` is the same as `x-pcg-cache: bypass`; `allow-high-temperature` lets a request above `PCG_SEMANTIC_MAX_TEMPERATURE` use the semantic cache.
-- `x-pcg-log: off|hash|full`: per-request log mode (cannot exceed server max).
+- `x-pcg-log: off|hash|full`: per-request log mode, never above `PCG_LOG_MODE` (a higher value is lowered to it). An unknown value means `off`. `off` also skips the semantic cache for that request; diff excerpts are kept only when the request's mode is `full`.
 - `x-pcg-tags: a,b`: tags on any cache entry written. Each tag: 1 to 64 of `A-Z a-z 0-9 _ . : -`, starting with a letter or digit; at most 16. An invalid value skips the semantic cache for that request.
 
 Response headers:

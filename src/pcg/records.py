@@ -8,6 +8,21 @@ from pcg.diagnose import has_volatile_value
 from pcg.hashing import hash_segments
 from pcg.store import RequestRecord, SegmentRow
 
+# Least to most content kept. A request may lower the server's mode, never raise it.
+LOG_MODES = ("off", "hash", "full")
+
+
+def request_log_mode(server_mode: str, header: str | None) -> str:
+    """The log mode for one request (REQ-GW-05, ADR-023): ``x-pcg-log`` capped at the server's
+    ``PCG_LOG_MODE``. A missing header keeps the server mode; an unknown value means ``off``,
+    since a client that asked for less logging must never get more."""
+    if header is None or not header.strip():
+        return server_mode
+    asked = header.strip().lower()
+    if asked not in LOG_MODES:
+        return "off"
+    return LOG_MODES[min(LOG_MODES.index(asked), LOG_MODES.index(server_mode))]
+
 
 def tenant_hash_for(salt: bytes, client_key: str) -> str:
     """Hash the client key (including the allowed empty-key case) for tenant scoping."""
