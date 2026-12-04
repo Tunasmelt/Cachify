@@ -66,6 +66,32 @@ def predecessor_cached(predecessor: PredecessorSummary, mode: CacheMode) -> int 
     return predecessor.cache_read_tokens
 
 
+def aligned_prefix_tokens(
+    record: RequestRecord,
+    segment_rows: Sequence[SegmentRow],
+    predecessor_segments: int,
+    minimum: int,
+) -> int | None:
+    """Tokens of this request that line up with the predecessor's segments (ADR-034).
+
+    The bust's edits are counted as shared: had they not happened, an AUTO_PREFIX cache could
+    have served everything up to the predecessor's length. Segments carry bytes, not tokens, so
+    this request's prompt tokens (uncached input, reads and writes, ADR-016) are prorated by
+    bytes. A prefix under the provider's caching minimum could not have been served, so it is 0.
+    None when the counts needed are missing.
+    """
+    read = record.cache_read_tokens
+    if record.input_tokens is None or read is None or predecessor_segments <= 0:
+        return None
+    total_bytes = sum(row.byte_len for row in segment_rows)
+    if total_bytes <= 0:
+        return None
+    aligned_bytes = sum(row.byte_len for row in segment_rows if row.idx < predecessor_segments)
+    prompt = record.input_tokens + read + (record.cache_write_tokens or 0)
+    tokens = prompt * aligned_bytes // total_bytes
+    return tokens if tokens >= minimum else 0
+
+
 def classify(
     record: RequestRecord,
     predecessor: PredecessorSummary | None,
@@ -157,6 +183,7 @@ __all__ = [
     "BYTES_PER_TOKEN",
     "CacheClass",
     "ClassifyConfig",
+    "aligned_prefix_tokens",
     "classify",
     "predecessor_cached",
     "resolve_classification",

@@ -78,11 +78,15 @@ with many exact repeats (retries, a dashboard's fixed prompts, popular questions
    classified `UNEXPLAINED` instead of `COLD_START`. All 3 `UNEXPLAINED` labels in these runs
    were this case. Lineage now only uses requests that reached
    the provider and succeeded (ADR-032).
-2. **Open: tokens lost is 0 when the cache never warms.** For providers that cache automatically,
-   a bust's lost tokens are the predecessor's cache read minus this request's. The naive agent's
-   predecessors never had a read, so its 27 busts report 0 tokens lost, even though about 60% of
-   each prompt could have been cached (as the fixed run shows). A better estimate is the length of
-   the prefix the requests shared before the divergence.
+2. **Fixed: tokens lost was 0 when the cache never warmed.** For providers that cache
+   automatically, a bust's lost tokens were the predecessor's cache read minus this request's. The
+   naive agent's predecessors never had a read, so its 27 busts reported 0 tokens lost, even
+   though about 60% of each prompt could have been cached (as the fixed run shows). The prefix
+   before the divergence would not do either: the reordered tools are the first segment. A bust
+   now counts the part of the request that lines up with its predecessor, edited segments
+   included, prorated from bytes to tokens, minus this read, and keeps the old figure where larger
+   (ADR-034). Applied to the recorded per-call counts (not a rerun), that is roughly 275,000
+   tokens across the naive runs, a best case since Gemini's implicit cache is best effort.
 3. **Fixed: Gemini tool reorders were not diagnosed as `TOOL_REORDER`.** The Gemini adapter made
    one segment per `tools` entry, and most clients send one entry holding every declaration, so a
    reorder looked like any other edit to that segment. Each function declaration is now its own

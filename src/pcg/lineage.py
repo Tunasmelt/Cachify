@@ -13,7 +13,14 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from uuid import uuid4
 
-from pcg.classify import CacheClass, ClassifyConfig, predecessor_cached, resolve_classification
+from pcg.adapters.types import CacheMode
+from pcg.classify import (
+    CacheClass,
+    ClassifyConfig,
+    aligned_prefix_tokens,
+    predecessor_cached,
+    resolve_classification,
+)
 from pcg.diagnose import diagnose
 from pcg.diff import Divergence, resolve_divergence
 from pcg.excerpt import SegmentTextCache, make_excerpt
@@ -91,11 +98,12 @@ def build_bust_event(
     if predecessor is None:
         return None
     model_changed = predecessor.model is not None and predecessor.model != record.model
+    previous = store.segment_infos(record.predecessor_id)
     diagnosis = diagnose(
         divergence,
         model_changed,
         segment_rows,
-        store.segment_infos(record.predecessor_id),
+        previous,
         volatile,
         (predecessor.divergence_index, predecessor.divergence_kind),
         config.profile.cache_mode,
@@ -103,6 +111,20 @@ def build_bust_event(
     cached_before = predecessor_cached(predecessor, config.profile.cache_mode)
     read = record.cache_read_tokens
     lost = None if cached_before is None or read is None else max(cached_before - read, 0)
+    if config.profile.cache_mode is CacheMode.AUTO_PREFIX and read is not None:
+        # A cache that never warmed reads 0 on both sides; estimate what it could have served
+        # instead, and keep the measured drop where it is larger (ADR-034).
+        servable = guard(
+            "tokens_lost",
+            aligned_prefix_tokens,
+            record,
+            segment_rows,
+            len(previous),
+            config.profile.min_cacheable_tokens(record.model),
+            default=None,
+        )
+        if servable is not None:
+            lost = max(lost or 0, servable - read, 0)
     return BustEvent(
         id=str(uuid4()),
         request_id=record.id,
