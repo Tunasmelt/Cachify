@@ -28,7 +28,11 @@ FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1
 LABEL org.opencontainers.image.source="https://github.com/Tunasmelt/Cachify" \
       org.opencontainers.image.description="Cachify prompt cache gateway" \
       org.opencontainers.image.licenses="MIT"
-RUN groupadd --system --gid 10001 pcg \
+# The base is pinned by digest, so apply Debian's security fixes released since then (ADR-036).
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 10001 pcg \
     && useradd --system --uid 10001 --gid pcg --home-dir /app --shell /usr/sbin/nologin pcg \
     && mkdir -p /data && chown pcg:pcg /data
 COPY --from=build --chown=root:root /app /app
