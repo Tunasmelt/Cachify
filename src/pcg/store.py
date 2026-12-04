@@ -99,6 +99,16 @@ semantic_responses = Table(
     Index("ix_semantic_responses_expires_at", "expires_at"),
     Index("ix_semantic_responses_fingerprint", "fingerprint"),
 )
+# Tags a client attached with ``x-pcg-tags`` (M4.5), for invalidation by tag.
+semantic_tags = Table(
+    "semantic_tags",
+    metadata,
+    Column("entry_id", Text, nullable=False),
+    Column("tag", Text, nullable=False),
+    PrimaryKeyConstraint("entry_id", "tag"),
+    Index("ix_semantic_tags_tag", "tag"),
+)
+_BATCH = 500  # ids per IN (...) clause, well under SQLite's parameter limit
 # Semantic hits never reached the provider, so they are left out of lineage.
 _NOT_A_HIT = or_(requests.c.semantic.is_(None), requests.c.semantic != "hit")
 
@@ -312,9 +322,15 @@ class RequestStore:
         with self.engine.connect() as connection:
             return [BustEvent(**row._asdict()) for row in connection.execute(query)]
 
-    def put_semantic_response(self, entry: SemanticResponse) -> None:
+    def put_semantic_response(self, entry: SemanticResponse, tags: Sequence[str] = ()) -> None:
+        """Store the body and its tags in one transaction."""
         with self.engine.begin() as connection:
             connection.execute(semantic_responses.insert().values(**asdict(entry)))
+            unique = sorted(set(tags))
+            if unique:
+                connection.execute(
+                    semantic_tags.insert(), [{"entry_id": entry.id, "tag": t} for t in unique]
+                )
 
     def semantic_body(self, entry_id: str, tenant_hash: str, scope: str, now: str) -> str | None:
         """The stored body, if the entry exists, belongs to this tenant and scope, and has not
@@ -329,10 +345,62 @@ class RequestStore:
             return connection.scalar(query)
 
     def delete_semantic_response(self, entry_id: str) -> None:
+        self.delete_semantic_responses([entry_id])
+
+    def delete_semantic_responses(self, entry_ids: Sequence[str]) -> int:
+        """Delete bodies and their tags; the number of bodies deleted."""
+        if not entry_ids:
+            return 0
+        deleted = 0
         with self.engine.begin() as connection:
-            connection.execute(
-                semantic_responses.delete().where(semantic_responses.c.id == entry_id)
-            )
+            for start in range(0, len(entry_ids), _BATCH):
+                batch = list(entry_ids[start : start + _BATCH])
+                connection.execute(
+                    semantic_tags.delete().where(semantic_tags.c.entry_id.in_(batch))
+                )
+                result = connection.execute(
+                    semantic_responses.delete().where(semantic_responses.c.id.in_(batch))
+                )
+                deleted += result.rowcount or 0
+        return deleted
+
+    def find_semantic_entries(
+        self,
+        *,
+        fingerprint: str | None = None,
+        tags: Sequence[str] = (),
+        entry_ids: Sequence[str] = (),
+    ) -> list[tuple[str, str]]:
+        """(entry id, scope) of every stored entry matching all the given selectors: the
+        fingerprint, any of the tags, any of the ids. At least one selector is required."""
+        if fingerprint is None and not tags and not entry_ids:
+            raise ValueError("at least one of fingerprint, tags or ids is required")
+        query = select(semantic_responses.c.id, semantic_responses.c.scope)
+        if fingerprint is not None:
+            query = query.where(semantic_responses.c.fingerprint == fingerprint)
+        if entry_ids:
+            query = query.where(semantic_responses.c.id.in_(list(entry_ids)))
+        if tags:
+            tagged = select(semantic_tags.c.entry_id).where(semantic_tags.c.tag.in_(list(tags)))
+            query = query.where(semantic_responses.c.id.in_(tagged))
+        with self.engine.connect() as connection:
+            return [(entry_id, scope) for entry_id, scope in connection.execute(query)]
+
+    def semantic_tags_for(self, entry_id: str) -> list[str]:
+        query = (
+            select(semantic_tags.c.tag)
+            .where(semantic_tags.c.entry_id == entry_id)
+            .order_by(semantic_tags.c.tag)
+        )
+        with self.engine.connect() as connection:
+            return list(connection.scalars(query))
+
+    def purge_expired_semantic(self, now: str) -> int:
+        """Delete every body (and its tags) that expired at or before ``now`` (ISO-8601 UTC)."""
+        query = select(semantic_responses.c.id).where(semantic_responses.c.expires_at <= now)
+        with self.engine.connect() as connection:
+            expired: list[str] = list(connection.scalars(query))
+        return self.delete_semantic_responses(expired)
 
     def count(self) -> int:
         with self.engine.connect() as connection:
@@ -355,4 +423,5 @@ __all__ = [
     "requests",
     "segments",
     "semantic_responses",
+    "semantic_tags",
 ]

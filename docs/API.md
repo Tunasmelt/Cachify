@@ -8,7 +8,7 @@ updated: 2026-11-03
 # API
 
 ## Own API
-Generated from OpenAPI (`/openapi.json`) once Phase 5 lands. Until then, this is the planned surface. **Implemented today (Phase 4, M4.4):** `POST /v1/messages`, `POST /v1/chat/completions`, their `/u/{upstream}/` forms, the request headers `x-pcg-upstream`, `x-pcg-session`, `x-pcg-cache: bypass` and `x-pcg-semantic`, and the response headers `x-pcg-semantic: hit` and `x-pcg-semantic-score`, sent on semantic hits only. Everything else below (other proxy routes, `x-pcg-log`, `x-pcg-tags`, `x-pcg-request-id`, the `miss|bypass|ineligible` values and all admin routes) is not built yet.
+Generated from OpenAPI (`/openapi.json`) once Phase 5 lands. Until then, this is the planned surface. **Implemented today (Phase 4, M4.5):** `POST /v1/messages`, `POST /v1/chat/completions`, their `/u/{upstream}/` forms, the request headers `x-pcg-upstream`, `x-pcg-session`, `x-pcg-cache: bypass`, `x-pcg-semantic` and `x-pcg-tags`, the response headers `x-pcg-semantic: hit` and `x-pcg-semantic-score` (sent on semantic hits only), and the admin routes `GET /pcg/health` and `POST /pcg/cache/invalidate`. Everything else below (other proxy routes, `x-pcg-log`, `x-pcg-request-id`, the `miss|bypass|ineligible` values and the other admin routes) is not built yet.
 
 ### Proxy
 | Method | Path | Auth | Notes |
@@ -26,7 +26,7 @@ Request headers (optional):
 - `x-pcg-cache: bypass`: skip semantic cache lookup and write.
 - `x-pcg-semantic: bypass|allow-high-temperature` (comma-separated): `bypass` is the same as `x-pcg-cache: bypass`; `allow-high-temperature` lets a request above `PCG_SEMANTIC_MAX_TEMPERATURE` use the semantic cache.
 - `x-pcg-log: off|hash|full`: per-request log mode (cannot exceed server max).
-- `x-pcg-tags: a,b`: tags on any cache entry written.
+- `x-pcg-tags: a,b`: tags on any cache entry written. Each tag: 1 to 64 of `A-Z a-z 0-9 _ . : -`, starting with a letter or digit; at most 16. An invalid value skips the semantic cache for that request.
 
 Response headers:
 - `x-pcg-request-id`
@@ -36,6 +36,8 @@ Response headers:
 A semantic hit is a `200` with the stored provider body, byte for byte (same `id` and `usage` as the original call, which are not what this call cost), or, when the client asked to stream, a stream synthesized in that wire format (Anthropic events; OpenAI chunks, with a usage chunk only when `stream_options.include_usage` is set, then `[DONE]`).
 
 ### Admin (`PCG_ADMIN_TOKEN` bearer)
+Send `Authorization: Bearer <PCG_ADMIN_TOKEN>`. The token must be at least 16 characters; without one the admin routes answer `503` rather than run unauthenticated. Provider keys are never admin tokens.
+
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/pcg/health` | Liveness (no auth). |
@@ -43,7 +45,7 @@ A semantic hit is a `200` with the stored provider body, byte for byte (same `id
 | GET | `/pcg/requests/{id}` | Detail incl. segments and diff. |
 | GET | `/pcg/busts` | Bust events with diagnosis. |
 | GET | `/pcg/metrics` | Hit ratios, savings estimates. |
-| POST | `/pcg/cache/invalidate` | Body: `{fingerprint?, tags?, ids?}`. |
+| POST | `/pcg/cache/invalidate` | Body: `{fingerprint?, tags?, ids?}`, at least one. Deletes semantic entries matching every given selector (any of the tags, any of the ids), across tenants. `200 {"deleted": n}`; `401` bad or missing token; `409` semantic cache off; `422` invalid body; `503` no admin token configured. |
 
 ## External APIs
 

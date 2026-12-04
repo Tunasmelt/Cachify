@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     semantic_cache: bool = False
     # Embedding plus vector search must finish within this, or the request goes upstream.
     semantic_timeout_s: float = Field(default=2.0, gt=0)
+    # How often expired semantic entries are purged (M4.5, REQ-SC-05).
+    semantic_cleanup_interval_s: int = Field(default=300, gt=0)
     sim_threshold: float = Field(default=0.93, ge=0, le=1)  # calibrated, ADR-020
     # Per-route overrides, by upstream name (REQ-SC-03): {"name": 0.9}
     sim_thresholds: Annotated[dict[str, float], NoDecode] = Field(default_factory=dict)

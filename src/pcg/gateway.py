@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import json
 import logging
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
@@ -11,6 +12,7 @@ from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from pcg.adapters.types import CanonicalRequest, Usage
+from pcg.admin import admin_router, parse_tags
 from pcg.classify import ClassifyConfig
 from pcg.config import Settings, WireFormat
 from pcg.eligibility import client_flags, request_ineligible, response_ineligible
@@ -112,6 +114,8 @@ def _semantic_key_for(
     flags = client_flags(headers)
     if request_ineligible(parsed, flags, max_temperature=max_temperature) is not None:
         return None
+    if parse_tags(headers.get("x-pcg-tags")) is None:
+        return None  # invalid tags: an entry written now could not be invalidated by tag
     key = semantic_key(parsed, tenant_hash=tenant_hash, wire_format=wire_format, upstream=upstream)
     return key if isinstance(key, SemanticKey) else None
 
@@ -149,6 +153,23 @@ def _build_semantic_cache(
         threshold=settings.sim_threshold,
         thresholds=settings.sim_thresholds,
     )
+
+
+async def _cleanup_loop(cache: SemanticCache, interval_s: float) -> None:
+    """Purge expired semantic entries now and then every ``interval_s`` (REQ-SC-05)."""
+    while True:
+        purged = await aguard(
+            "semantic_cleanup", asyncio.to_thread, cache.purge_expired, default=None
+        )
+        if purged is not None and any(purged):
+            guard(
+                "logging",
+                logger.info,
+                "semantic cleanup bodies=%d vectors=%d",
+                *purged,
+                default=None,
+            )
+        await asyncio.sleep(interval_s)
 
 
 def _close_vector_store(cache: SemanticCache) -> None:
@@ -201,9 +222,18 @@ def create_app(
                 if not migrated:
                     guard("store_dispose", store.dispose, default=None)
                     store = None
+            cleanup: asyncio.Task[None] | None = None
+            if semantic is not None:
+                cleanup = asyncio.create_task(
+                    _cleanup_loop(semantic, settings.semantic_cleanup_interval_s)
+                )
             try:
                 yield
             finally:
+                if cleanup is not None:
+                    cleanup.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await cleanup
                 if semantic is not None:
                     guard("semantic_close", _close_vector_store, semantic, default=None)
                 if store is not None:
@@ -212,6 +242,7 @@ def create_app(
     app = FastAPI(lifespan=lifespan)
     app.state.analysis_errors = analysis_errors
     app.state.semantic_cache = semantic
+    app.include_router(admin_router(settings, lambda: semantic))
     # ADR-018: segment text is held in memory only in full log mode, for diff excerpts.
     text_cache: SegmentTextCache | None = (
         guard("segment_text_cache", SegmentTextCache, default=None)
@@ -431,6 +462,7 @@ def create_app(
             cache.write(
                 key,
                 body.decode("utf-8"),
+                tags=parse_tags(request.headers.get("x-pcg-tags")) or (),
                 tenant_hash=tenant_hash,
                 upstream=upstream_name,
                 wire_format=upstream.wire_format.value,

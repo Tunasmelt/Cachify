@@ -99,6 +99,7 @@ class SemanticCache:
         wire_format: str,
         model: str,
         vector: Sequence[float] | None = None,
+        tags: Sequence[str] = (),
         now: datetime | None = None,
     ) -> str:
         now = now or datetime.now(UTC)
@@ -118,7 +119,8 @@ class SemanticCache:
                 policy_version=POLICY_VERSION,
                 embed_model=self.embedder.model_id,
                 body=body,
-            )
+            ),
+            tags,
         )
         try:
             self.vectors.upsert(
@@ -132,6 +134,34 @@ class SemanticCache:
             self.store.delete_semantic_response(entry_id)
             raise
         return entry_id
+
+    def invalidate(
+        self,
+        *,
+        fingerprint: str | None = None,
+        tags: Sequence[str] = (),
+        entry_ids: Sequence[str] = (),
+    ) -> int:
+        """Delete every entry matching all the given selectors (REQ-SC-06); the number deleted.
+
+        Vectors go first: if that fails nothing is deleted, and if the body delete then fails
+        the bodies are unreachable, so a stale answer is never served either way."""
+        entries = self.store.find_semantic_entries(
+            fingerprint=fingerprint, tags=tags, entry_ids=entry_ids
+        )
+        by_scope: dict[str, list[str]] = {}
+        for entry_id, scope in entries:
+            by_scope.setdefault(scope, []).append(entry_id)
+        for scope, ids in by_scope.items():
+            self.vectors.delete(scope, entry_ids=ids)
+        return self.store.delete_semantic_responses([entry_id for entry_id, _ in entries])
+
+    def purge_expired(self, now: datetime | None = None) -> tuple[int, int]:
+        """The cleanup job (REQ-SC-05): (bodies, vectors) removed that expired by ``now``."""
+        now = now or datetime.now(UTC)
+        vectors = self.vectors.purge_expired(now)
+        bodies = self.store.purge_expired_semantic(now.isoformat())
+        return bodies, vectors
 
 
 __all__ = ["INDEX_KEYS", "Lookup", "SemanticCache"]

@@ -111,9 +111,17 @@ returns `400`.
 | `x-pcg-session: <id>` | Explicit lineage: the predecessor is the latest request in that session. |
 | `x-pcg-cache: bypass` | Skip the semantic cache for this request (lookup and write). `x-pcg-semantic: bypass` does the same. |
 | `x-pcg-semantic: allow-high-temperature` | Use the semantic cache even above `PCG_SEMANTIC_MAX_TEMPERATURE`. |
+| `x-pcg-tags: a,b` | Tag the semantic cache entry this request writes, for invalidation by tag. |
 
 The semantic cache is off unless `PCG_SEMANTIC_CACHE=true` (it needs `PCG_TENANT_HASH_SALT` and
 refuses `PCG_LOG_MODE=off`). A hit carries `x-pcg-semantic: hit` and `x-pcg-semantic-score`.
+Expired entries are purged every `PCG_SEMANTIC_CLEANUP_INTERVAL_S`. To drop entries early:
+
+```sh
+curl -X POST localhost:8080/pcg/cache/invalidate \
+  -H "authorization: Bearer $PCG_ADMIN_TOKEN" -H 'content-type: application/json' \
+  -d '{"tags": ["pricing"]}'
+```
 
 Without a session header, the predecessor is inferred as the recent request (same tenant and model)
 with the longest shared prefix of segment hashes.
