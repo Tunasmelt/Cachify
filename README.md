@@ -177,7 +177,8 @@ Every command takes `--json`. `--usd-per-mtok` is the price difference between u
 input per million tokens; there is no built-in price table. Diagnoses are `MODEL_CHANGE`,
 `SERIALIZATION`, `TOOL_REORDER`, `VOLATILE_VALUE` (timestamp or UUID), `VOLATILE_PREFIX` (the same
 segment changes request after request), `HISTORY_REWRITE` and `PREFIX_EDIT`. Excerpts exist only in
-`full` log mode and are hidden once they pass `PCG_BODY_RETENTION_H`. The trace format is described
+`full` log mode, are hidden once they pass `PCG_BODY_RETENTION_H`, and are deleted by the
+retention job soon after. The trace format is described
 in `src/pcg/replay.py`.
 
 The same data is served over HTTP by the admin API (bearer `PCG_ADMIN_TOKEN`, at least 16
@@ -212,7 +213,7 @@ Token usage is normalized across providers: `input_tokens` always means **uncach
 
 | Variable | Purpose |
 |---|---|
-| `PCG_UPSTREAMS` | JSON map of named upstreams: `{name: {wire_format, base_url, auth_style}}`. |
+| `PCG_UPSTREAMS` | JSON map of named upstreams: `{name: {wire_format, base_url, auth_style}}`. `base_url` must be https, or http to a local or private host (such as `http://localhost:11434`); add `"allow_http": true` to send keys over plain http to any other host. Link-local and cloud-metadata hosts are always refused. |
 | `PCG_DEFAULT_UPSTREAM` | Upstream used by the bare routes. |
 | `PCG_TENANT_HASH_SALT` | Secret, 32+ characters. Enables request records. |
 | `PCG_DB_URL` | SQLite path or Postgres URL (default `sqlite:///./pcg.db`). |

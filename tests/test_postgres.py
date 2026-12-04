@@ -10,6 +10,7 @@ import io
 import json
 import os
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -23,11 +24,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
 from pcg import cli
-from pcg.gateway import create_app
+from pcg.gateway import create_app, purge_expired_content
 from pcg.replay import replay
 from pcg.store import RequestStore, metadata
 from pcg.vectorstore import InMemoryVectorStore
 from tests.corpus.build import SCENARIOS, path_for
+from tests.test_hardening import add_body, add_bust, bodies, excerpts
 from tests.test_semantic_gateway import DIM, KEY_A, WordsEmbedder, make_settings
 
 pytestmark = pytest.mark.postgres
@@ -146,5 +148,20 @@ def test_postgres_store_has_no_writer_lock() -> None:
     store = RequestStore("postgresql+psycopg://u:p@127.0.0.1:1/none")
     try:
         assert not hasattr(store.write_lock, "acquire")
+    finally:
+        store.dispose()
+
+
+def test_retention_job_clears_expired_excerpts_on_postgres(pg_url: str) -> None:
+    store = RequestStore(pg_url)
+    try:
+        store.migrate(quiet=True)
+        now = datetime.now(UTC)
+        add_bust(store, "old", "- text", now - timedelta(minutes=1))
+        add_bust(store, "fresh", "- text", now + timedelta(hours=1))
+        add_body(store, "expired", now - timedelta(minutes=1))
+        assert purge_expired_content(store, semantic_on=False, now=now) == (1, 1)
+        assert excerpts(store) == {"old": None, "fresh": "- text"}
+        assert bodies(store) == set()
     finally:
         store.dispose()
