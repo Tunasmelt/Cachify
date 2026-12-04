@@ -37,6 +37,9 @@ NEUTRAL_PARAMS = frozenset(
         "prompt_cache_retention",
         "prompt_cache_options",
         "safety_identifier",
+        "labels",
+        "serviceTier",
+        "alt",
         "service_tier",
         "store",
     }
@@ -103,6 +106,15 @@ def _text_of(content: object) -> str | None:
     return "\n".join(texts)
 
 
+def _gemini_text_parts(parts: object) -> object:
+    """Gemini ``parts`` as text blocks, or None if any part holds more than text."""
+    if not isinstance(parts, list):
+        return None
+    if not all(isinstance(part, dict) and set(part) == {"text"} for part in parts):
+        return None
+    return [{"type": "text", "text": part["text"]} for part in parts]
+
+
 def semantic_key(
     request: CanonicalRequest, *, tenant_hash: str, wire_format: str, upstream: str
 ) -> SemanticKey | NoKey:
@@ -116,7 +128,7 @@ def semantic_key(
     # A Responses ``input`` string is the user turn itself.
     content = message if isinstance(message, str) else None
     if isinstance(message, dict):
-        content = message.get("content")
+        content = message.get("content", _gemini_text_parts(message.get("parts")))
     query_text = _text_of(content)
     if query_text is None:
         return NoKey("final user turn is not plain text")

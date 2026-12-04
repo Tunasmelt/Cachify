@@ -1,0 +1,11 @@
+{
+  "promptFeedback": {
+    "blockReason": "SAFETY"
+  },
+  "usageMetadata": {
+    "promptTokenCount": 12,
+    "totalTokenCount": 12
+  },
+  "modelVersion": "gemini-test-001",
+  "responseId": "resp-gemini-2"
+}

@@ -3,6 +3,7 @@ import re
 from dataclasses import dataclass
 
 from pcg.adapters.anthropic import AnthropicAdapter
+from pcg.adapters.gemini import GeminiAdapter
 from pcg.adapters.openai_chat import OpenAIChatAdapter
 from pcg.adapters.openai_responses import OpenAIResponsesAdapter
 from pcg.adapters.types import Usage
@@ -215,11 +216,58 @@ def parse_openai_responses_stream(data: bytes) -> StreamSummary:
     return StreamSummary(usage, stop_reason, complete)
 
 
+def _gemini_chunks(data: bytes) -> list[object]:
+    """Each streamed GenerateContentResponse: SSE ``data:`` events (``alt=sse``), or the
+    elements of the JSON array Gemini streams without it."""
+    chunks: list[object] = []
+    saw_data = False
+    for frame in re.split(rb"\r?\n\r?\n", data):
+        data_lines = [
+            value
+            for line in frame.splitlines()
+            if (value := _line_value(line, b"data:")) is not None
+        ]
+        if data_lines:
+            saw_data = True
+            chunks.append(_decode_data(data_lines))
+    if saw_data:
+        return chunks
+    array = _decode_data([data]) if data.strip() else None
+    return list(array) if isinstance(array, list) else []
+
+
+def parse_gemini_stream(data: bytes) -> StreamSummary:
+    """Summarize a Gemini ``streamGenerateContent`` stream.
+
+    Every chunk is a whole GenerateContentResponse. There is no end marker, so the stream is
+    complete once a candidate reports a ``finishReason``. The latest ``usageMetadata`` wins,
+    since later chunks carry the final counts.
+    """
+    adapter = GeminiAdapter()
+    usage: Usage | None = None
+    stop_reason: str | None = None
+    for chunk in _gemini_chunks(data):
+        if not isinstance(chunk, dict):
+            continue
+        candidates = chunk.get("candidates")
+        if isinstance(candidates, list) and candidates and isinstance(candidates[0], dict):
+            finish_reason = candidates[0].get("finishReason")
+            if isinstance(finish_reason, str):
+                stop_reason = finish_reason
+        if isinstance(chunk.get("usageMetadata"), dict):
+            try:
+                usage = adapter.extract_usage(chunk)
+            except ValueError:
+                usage = None
+    return StreamSummary(usage, stop_reason, stop_reason is not None)
+
+
 __all__ = [
     "AnthropicStreamSummary",
     "StreamSummary",
     "StreamTee",
     "parse_anthropic_stream",
+    "parse_gemini_stream",
     "parse_openai_chat_stream",
     "parse_openai_responses_stream",
 ]

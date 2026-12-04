@@ -498,7 +498,7 @@ def test_stream_hit_is_marked_and_shaped_as_sse(make_client: Any) -> None:
 
 def test_replay_stream_rejects_unknown_wire_format() -> None:
     with pytest.raises(ValueError):
-        replay_stream("gemini", {}, {})
+        replay_stream("unknown-wire", {}, {})
 
 
 def test_openai_replay_without_usage_ends_with_done() -> None:

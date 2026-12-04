@@ -133,6 +133,12 @@ def openai_responses_events(response: Mapping[str, Any]) -> Iterator[bytes]:
     yield emit("response.completed", response=response)
 
 
+def gemini_events(response: Mapping[str, Any]) -> Iterator[bytes]:
+    """A Gemini ``alt=sse`` stream for a stored response: one event holding the whole
+    GenerateContentResponse, which is what a one-chunk answer looks like on the wire."""
+    yield f"data: {json.dumps(response, separators=(',', ':'))}\r\n\r\n".encode()
+
+
 def replay_stream(wire_format: str, body: Mapping[str, Any], params: Mapping[str, Any]) -> bytes:
     """The whole synthesized stream for ``body`` in ``wire_format``."""
     if wire_format == "anthropic-messages":
@@ -143,7 +149,17 @@ def replay_stream(wire_format: str, body: Mapping[str, Any], params: Mapping[str
         return b"".join(openai_chat_events(body, include_usage=include_usage))
     if wire_format == "openai-responses":
         return b"".join(openai_responses_events(body))
+    if wire_format == "gemini":
+        if params.get("alt") != "sse":
+            raise ValueError("gemini replay needs alt=sse")
+        return b"".join(gemini_events(body))
     raise ValueError(f"no stream replay for wire format {wire_format!r}")
 
 
-__all__ = ["anthropic_events", "openai_chat_events", "openai_responses_events", "replay_stream"]
+__all__ = [
+    "anthropic_events",
+    "gemini_events",
+    "openai_chat_events",
+    "openai_responses_events",
+    "replay_stream",
+]

@@ -2,16 +2,19 @@ import asyncio
 import contextlib
 import json
 import logging
+import re
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from time import perf_counter
+from urllib.parse import urlencode
 from uuid import uuid4
 
 import httpx
 from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
+from pcg.adapters.gemini import ALT_HEADER, MODEL_HEADER, STREAM_HEADER
 from pcg.adapters.types import CanonicalRequest, Usage
 from pcg.admin import install_admin, parse_tags
 from pcg.classify import ClassifyConfig
@@ -59,6 +62,44 @@ def _stream_summary(
 
 def _stream_state(tee: StreamTee) -> tuple[bool, bool]:
     return tee.truncated, tee.failed
+
+
+@dataclass(frozen=True)
+class RoutedCall:
+    """What a route's URL decides for a wire format that keeps it out of the body (Gemini)."""
+
+    model: str
+    stream: bool
+    upstream_path: str  # replaces WireSupport.upstream_path
+    query: dict[str, str]  # forwarded upstream; never the client's key
+
+    def pseudo_headers(self) -> dict[str, str]:
+        values = {MODEL_HEADER: self.model, STREAM_HEADER: "true" if self.stream else "false"}
+        if "alt" in self.query:
+            values[ALT_HEADER] = self.query["alt"]
+        return values
+
+
+_GEMINI_METHODS = {"generateContent": False, "streamGenerateContent": True}
+_MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+
+
+def gemini_route(target: str, query: Mapping[str, str]) -> RoutedCall | str:
+    """``{model}:{method}`` from ``/v1beta/models/{target}``, or the reason it is refused."""
+    model, _, method = target.rpartition(":")
+    if method not in _GEMINI_METHODS:
+        return "unsupported Gemini method"
+    if not _MODEL_ID.fullmatch(model):
+        return "invalid model id"
+    if "key" in query:
+        return "send the API key in the x-goog-api-key header, not the URL"
+    forwarded = {"alt": query["alt"]} if "alt" in query else {}
+    return RoutedCall(
+        model=model,
+        stream=_GEMINI_METHODS[method],
+        upstream_path=f"/v1beta/models/{model}:{method}",
+        query=forwarded,
+    )
 
 
 _NO_ROWS: tuple[SegmentRow, ...] = ()
@@ -272,6 +313,7 @@ def create_app(
         path_upstream: str | None,
         background: BackgroundTasks,
         endpoint_wire: WireFormat,
+        route: RoutedCall | None = None,
     ) -> Response:
         header_upstream = request.headers.get("x-pcg-upstream")
         if path_upstream is not None and header_upstream is not None:
@@ -298,14 +340,19 @@ def create_app(
         adapter = support.adapter
         parsed: CanonicalRequest | None
         try:
-            parsed = adapter.parse_request(raw_body, request.headers)
+            parse_headers: Mapping[str, str] = (
+                request.headers if route is None else {**request.headers, **route.pseudo_headers()}
+            )
+            parsed = adapter.parse_request(raw_body, parse_headers)
         except ValueError:
             return JSONResponse({"error": "invalid request"}, status_code=400)
         except Exception as error:
             _record_parse_failure(error)
             parsed = None
 
-        if parsed is None:
+        if parsed is None and route is not None:
+            is_stream = route.stream
+        elif parsed is None:
             probe: object = guard("stream_probe", json.loads, raw_body, default=None)
             is_stream = isinstance(probe, dict) and probe.get("stream") is True
         else:
@@ -324,6 +371,10 @@ def create_app(
             default={},
         )
         upstream_url = f"{upstream.base_url.rstrip('/')}{support.upstream_path}"
+        if route is not None:
+            upstream_url = f"{upstream.base_url.rstrip('/')}{route.upstream_path}"
+            if route.query:
+                upstream_url += f"?{urlencode(route.query)}"
 
         tenant_hash: str | None = None
         salt = settings.tenant_hash_salt
@@ -869,5 +920,25 @@ def create_app(
         upstream: str, request: Request, background: BackgroundTasks
     ) -> Response:
         return await proxy(request, upstream, background, WireFormat.OPENAI_RESPONSES)
+
+    async def gemini(
+        request: Request, upstream: str | None, target: str, background: BackgroundTasks
+    ) -> Response:
+        route = gemini_route(target, request.query_params)
+        if isinstance(route, str):
+            return JSONResponse({"error": route}, status_code=400)
+        return await proxy(request, upstream, background, WireFormat.GEMINI, route)
+
+    @app.post("/v1beta/models/{target}")
+    async def default_gemini(
+        target: str, request: Request, background: BackgroundTasks
+    ) -> Response:
+        return await gemini(request, None, target, background)
+
+    @app.post("/u/{upstream}/v1beta/models/{target}")
+    async def named_gemini(
+        upstream: str, target: str, request: Request, background: BackgroundTasks
+    ) -> Response:
+        return await gemini(request, upstream, target, background)
 
     return app

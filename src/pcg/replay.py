@@ -11,7 +11,8 @@ Each line is one request the gateway would have seen, with the usage the provide
 - ``t``: seconds after the trace start (the request's completion time); lines must be in order.
 - ``usage``: normalized as stored (ADR-016: ``input_tokens`` is uncached input); a missing cache
   field is unknown (NULL). ``usage: null`` means the provider reported nothing.
-- Optional: ``tenant`` (default ``"fixture"``), ``model`` is taken from the request,
+- Optional: ``tenant`` (default ``"fixture"``), ``model`` is taken from the request
+  (Gemini lines give it as a top-level ``model``, since Gemini puts it in the URL),
   ``status`` (default 200), ``latency_ms`` (default 0), ``cache_mode: "none"`` to replay as a
   provider without caching, and ``expect`` to assert the outcome.
 
@@ -172,7 +173,9 @@ def _run(store: RequestStore, path: Path, settings: Settings) -> ReplayResult:
             if not isinstance(body, dict):
                 raise TraceError(f"line {line_no}: request must be a JSON object")
             try:
-                parsed = support.adapter.parse_request(json.dumps(body).encode(), {})
+                # Gemini carries the model in the URL; a trace line gives it as "model".
+                route = {":model": str(entry.get("model", ""))}
+                parsed = support.adapter.parse_request(json.dumps(body).encode(), route)
             except ValueError as error:
                 raise TraceError(f"line {line_no}: request rejected: {error}") from error
             status = entry.get("status", 200)

@@ -1,1 +1,3 @@
 * text=auto eol=lf
+# Gemini stream fixtures keep the CRLF framing the API sends.
+tests/fixtures/gemini/stream_* -text
