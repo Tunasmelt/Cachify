@@ -7,13 +7,13 @@ updated: 2026-12-04
 
 # Handoff
 
-**Current phase:** Phase 4 (semantic cache). M4.1 (embedder) done; M4.2 (VectorStore interface, Qdrant local mode, in-memory backend) next. Gate reviews G0 to G3 are in `reviews/` (G1 conditional, live check pending).
+**Current phase:** Phase 4 (semantic cache). M4.1 (embedder) and M4.2 (vector store) done; M4.3 (fingerprinting, eligibility, threshold) next. Gate reviews G0 to G3 are in `reviews/` (G1 conditional, live check pending).
 
 **Orchestration workflow:** Codex CLI (`codex exec`, medium reasoning) implements one milestone at a time on its own branch, with an explicit "implementation only" instruction — it does not run `git add`/`commit`/`push`, does not open the PR, and does not self-audit or declare a milestone done. Claude reads Codex's full transcript (not just its summary, which has previously claimed success on a no-op run), independently re-runs the gate commands, reviews the diff line by line, stages, commits, pushes, opens the PR, watches CI, and posts the audit as a PR comment. The user merges (or Claude merges once told to). Dependabot PRs get the same treatment (audited, CI checked, merged) rather than auto-merge.
 
 **Branch protection on `main`:** PR required (0 approvals needed — solo repo, GitHub won't self-approve), status checks `ci`/`gitleaks`/`pip-audit` required and must be up to date with base, `enforce_admins` on, no force-push, no deletion.
 
-**Next action:** M4.2: `VectorStore` interface (`upsert`, `query`, `delete`, `purge_expired`, scoped per ARCHITECTURE section 8) with an in-memory backend for tests and Qdrant (local mode, plus Qdrant Cloud at `PCG_VECTOR_URL` with `:6333`), collection size 384 (ADR-008). Then M4.3 fingerprinting, which implements ADR-019. The local Codex config names a model (`gpt-6.2-sol`) the account cannot use; fix it before the next Codex run. To close G1: set the `PCG_ANTHROPIC_API_KEY` repo secret and run `integration.yml`.
+**Next action:** M4.3: fingerprint per ADR-005 plus the ADR-019 history hash as the vector-store scope, eligibility policy (REQ-SC-04), similarity threshold. Run `pytest --qdrant-live` once against the Cloud cluster (creates and drops a throwaway collection; needs the user's OK). The local Codex config names a model (`gpt-6.2-sol`) the account cannot use; fix it before the next Codex run. To close G1: set the `PCG_ANTHROPIC_API_KEY` repo secret and run `integration.yml`.
 
 **Blockers / pending decisions:**
 - Repo secrets for `integration.yml` (`PCG_ANTHROPIC_API_KEY`, `PCG_VECTOR_URL`, `PCG_VECTOR_API_KEY`) not yet set in GitHub; that workflow will fail if manually triggered until they are.

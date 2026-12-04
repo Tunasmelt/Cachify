@@ -108,12 +108,13 @@ Diagnosis for BUST (REQ-BD-07, M3.2, `pcg/diagnose.py`) runs at insert time behi
 ### 8. Semantic Cache
 - **Fingerprint**: `sha256(tenant_hash, wire_format, upstream, model, canon_hash(system), canon_hash(tools), policy_version)` (ADR-005, 012). Hits never cross wire formats; stored responses are wire-native.
 - **Embedder** (M4.1, `pcg/embedding.py`): interface with `model_id`, `dim` and `embed(texts) -> list[list[float]]` (unit vectors). Default `FastEmbedder`: `BAAI/bge-small-en-v1.5`, 384 dimensions, fastembed/ONNX on CPU, downloaded at a pinned commit and loaded once, lazily, under a lock (ADR-008). Synchronous, so callers use `asyncio.to_thread`. Only the final user turn is embedded; earlier turns enter the exact-match scope as a hash (ADR-019).
-- **VectorStore** interface (ADR-004):
-  - `upsert(scope, id, vector, meta)`
-  - `query(scope, vector, top_k, filter) -> [(id, score, meta)]`
-  - `delete(scope, ids | filter)`
-  - `purge_expired(now)`
-  - `scope` maps to a Qdrant payload filter / Pinecone namespace / Upstash namespace.
+- **VectorStore** interface (ADR-004; built in M4.2, `pcg/vectorstore.py`):
+  - `upsert(scope, entry_id, vector, *, expires_at, meta)`: insert or replace; ids are UUIDs, metadata values are scalars, `scope` and `expires_at` are reserved keys.
+  - `query(scope, vector, *, now, top_k, min_score, where) -> [VectorHit(id, score, meta)]`: cosine score on unit vectors, best first. Never crosses scopes, and never returns an entry with `expires_at <= now`, even before it is purged (REQ-SC-05).
+  - `delete(scope, *, entry_ids, where)`: by ids, by metadata match, or the whole scope.
+  - `purge_expired(now) -> int`, across all scopes; `count(scope)`.
+  - Backends: `InMemoryVectorStore` (exact search, thread-safe; tests and `memory`), `QdrantVectorStore` (one collection, default `pcg_semantic`, cosine distance, created on first use; `scope` keyword-indexed and `expires_at` float-indexed payload fields; opening a collection of another dimension is refused). Qdrant Cloud's strict mode rejects filters on unindexed fields, so metadata keys used in `where` are declared as `index_keys`. Pinecone and Upstash are not built (`NotImplementedError`).
+  - `scope` maps to a Qdrant payload filter (Pinecone/Upstash adapters would use metadata filters too, per ADR-004).
 - **ResponseStore**: full response bodies keyed by entry id (relational DB). Keeps large payloads out of vector metadata limits.
 - **Eligibility policy** (REQ-SC-04) evaluated before write.
 - **Replay**: on hit, the adapter rebuilds a response in the client's wire format; if streaming was requested, it synthesizes that dialect's SSE (Anthropic events, OpenAI `data:` chunks + `[DONE]`, Gemini stream chunks).
@@ -157,6 +158,8 @@ bodies(
 )
 ```
 
+Vector entries live in the vector backend, not the relational store (M4.2).
+
 Built so far: `requests` (with `classification` and `diagnosis`; no semantic columns), `segments` and `bust_events` (with `created_at` and `expires_at`; `segment_idx` is NULL for a model change), via Alembic migrations 0001-0006. `cache_entries` and `bodies` are planned. The `requests` table is defined twice (SQLAlchemy Table and migration 0001); see ADR-015.
 
 Access control: single-tenant deployment in v1. No Supabase/RLS (ADR-007). Admin API protected by gateway token; every query filters by tenant_hash where applicable.
@@ -171,7 +174,7 @@ Access control: single-tenant deployment in v1. No Supabase/RLS (ADR-007). Admin
 | `PCG_DB_URL` | SQLite path or Postgres URL. Schema managed by Alembic (`migrations/`), applied at startup. |
 | `PCG_TENANT_HASH_SALT` | Secret, at least 32 chars. Keys client API keys into `tenant_hash` via HMAC-SHA256. When unset, request records are disabled (ADR-015). |
 | `PCG_VECTOR_BACKEND` | `qdrant` \| `pinecone` \| `upstash` \| `memory`. |
-| `PCG_VECTOR_URL`, `PCG_VECTOR_API_KEY` | Vector backend connection. Qdrant Cloud's REST API listens on port 6333, so the URL is the cluster endpoint plus `:6333`. |
+| `PCG_VECTOR_URL`, `PCG_VECTOR_API_KEY` | Vector backend connection. For `qdrant`: an `http(s)` URL is a Qdrant server or Qdrant Cloud (Cloud's REST API listens on port 6333, so the cluster endpoint plus `:6333`); any other value is Qdrant local mode in-process, either a directory or `:memory:`. |
 | `PCG_EMBED_MODEL` | Embedding model id; only pinned models in `pcg/embedding.py` are accepted (default `BAAI/bge-small-en-v1.5`, ADR-008). |
 | `PCG_EMBED_CACHE_DIR` | Where the pinned embedding model is downloaded (default: the Hugging Face cache). |
 | `PCG_SIM_THRESHOLD` | Default similarity threshold. |
