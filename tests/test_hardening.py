@@ -210,7 +210,9 @@ def test_settings_refuse_a_bad_upstream_at_startup() -> None:
     [
         ("upstream said: invalid x-api-key sk-ant-api03-abcdefghijklmnop", "sk-ant-api03"),
         ("Incorrect API key provided: sk-proj-ABCDEFGHIJKLMNOPQRST", "sk-proj-ABCD"),
-        ("GET https://x.googleapis.com/v1?key=AIzaSyA1234567890abcdefghijklmnopqrstu", "AIzaSy"),
+        # Built at runtime and low-entropy, so secret scanners do not flag the test itself.
+        ("quota exceeded for " + "AIza" + "B" * 35, "AIzaBBBB"),
+        ("GET https://x.googleapis.com/v1?key=" + "k" * 20, "k" * 20),
         ("authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig", "eyJhbGci"),
         ("headers={'x-goog-api-key': 'not-a-google-format-key'}", "not-a-google"),
         ("POST /v1?api_key=plainvalue123&alt=sse", "plainvalue123"),
