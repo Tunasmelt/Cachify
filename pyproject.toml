@@ -63,4 +63,5 @@ markers = [
     "integration: tests requiring live external services",
     "embed_live: tests that download and run the real embedding model",
     "qdrant_live: tests that write to the Qdrant Cloud cluster in PCG_VECTOR_URL",
+    "gemini_live: tests that send paid requests to the live Gemini API",
 ]
