@@ -128,11 +128,14 @@ Diagnosis for BUST (REQ-BD-07, M3.2, `pcg/diagnose.py`) runs at insert time behi
   - Hit: the stored body is returned (or replayed as a stream) with `x-pcg-semantic: hit` and `x-pcg-semantic-score`; the upstream is not called. The `requests` row has `semantic = 'hit'`, `similarity`, `upstream_status` NULL, no segments and no classification, and hits are left out of lineage.
   - Miss: the request is proxied as before; the row has `semantic = 'miss'` and the best score found (NULL when the scope was empty). After a non-streaming response, the background task checks response eligibility and writes the body, then the vector (reusing the lookup's embedding); if the vector write fails, the body is deleted.
   - Not yet: streamed responses are not written (no stream reassembly yet), so a streaming client hits only entries written by a non-streaming call.
+  - Tags (M4.5): `x-pcg-tags: a,b` attaches tags to an entry written by that request (`semantic_tags` table). Each tag is 1 to 64 of `A-Z a-z 0-9 _ . : -`, starting with a letter or digit, at most 16 per request; an invalid header skips the semantic cache for that request, since its entry could not be invalidated by tag.
   - Every step is behind the fail-open guard (`semantic_key`, `semantic_lookup`, `semantic_replay`, `semantic_write`): an embedder, vector-store or database failure, or a timeout, sends the request upstream unchanged.
 - **Eligibility** (M4.3, `pcg/eligibility.py`; REQ-SC-04, REQ-GW-05, G-4):
   - Request (before lookup and write): skipped when the client sends `x-pcg-semantic: bypass`, when temperature exceeds `PCG_SEMANTIC_MAX_TEMPERATURE` (unset counts as the provider default 1.0) unless the client sends `x-pcg-semantic: allow-high-temperature`, or when more than one choice is requested (`n`).
   - Response (before write): 2xx only; Anthropic `type: message`, `stop_reason: end_turn`, text blocks only (no `tool_use`, thinking or server-tool blocks); OpenAI chat `chat.completion` with exactly one choice, `finish_reason: stop`, text content, no tool or function calls, no refusal.
   - Threshold (REQ-SC-03): `PCG_SIM_THRESHOLD` (default 0.93, calibrated in ADR-020), overridden per route (upstream name) by `PCG_SIM_THRESHOLDS`.
+- **Expiry and cleanup** (M4.5; REQ-SC-05): every entry expires `PCG_CACHE_TTL_S` after it is written. Lookups never return an expired vector or body. A background task started with the app purges expired bodies, tags and vectors at startup and then every `PCG_SEMANTIC_CLEANUP_INTERVAL_S` (default 300), in a worker thread behind the fail-open guard (`semantic_cleanup`); a failed run is retried at the next interval.
+- **Invalidation** (M4.5; REQ-SC-06, ADR-022): `POST /pcg/cache/invalidate` with `{fingerprint?, tags?, ids?}` deletes every entry that matches all the given selectors (any of the tags, any of the ids), across tenants, and returns `{"deleted": n}`. Vectors are deleted first, then bodies, so a failure part-way never leaves a servable stale answer. The fingerprint is the M4.3 hash, also stored on each `semantic_responses` row.
 - **Replay** (M4.4, `pcg/sse_replay.py`; REQ-SC-07): a non-streaming hit returns the stored body byte for byte. A streaming hit synthesizes that wire format's stream from the stored message: Anthropic `message_start`, then per text block `content_block_start`, one `text_delta`, `content_block_stop`, then `message_delta` (stop reason and output tokens) and `message_stop`; OpenAI chat a role chunk, one content chunk, a finish chunk, a usage chunk when `stream_options.include_usage` is set, then `data: [DONE]`. Both parse in the official Anthropic and OpenAI Python SDKs (tested). Gemini replay comes with its adapter (Phase 5).
 
 ### 9. Store (relational)
@@ -186,7 +189,7 @@ Access control: single-tenant deployment in v1. No Supabase/RLS (ADR-007). Admin
 |---|---|
 | `PCG_UPSTREAMS` | Named upstreams: `{name: {wire_format, base_url, auth_style}}`, allowlisted at startup. |
 | `PCG_DEFAULT_UPSTREAM` | Upstream used by bare `/v1/messages` and `/v1/chat/completions`. |
-| `PCG_ADMIN_TOKEN` | Admin/dashboard auth. |
+| `PCG_ADMIN_TOKEN` | Bearer token for `/pcg/*` admin routes (except `/pcg/health`). At least 16 characters; unset or shorter disables them (503). |
 | `PCG_DB_URL` | SQLite path or Postgres URL. Schema managed by Alembic (`migrations/`), applied at startup. |
 | `PCG_TENANT_HASH_SALT` | Secret, at least 32 chars. Keys client API keys into `tenant_hash` via HMAC-SHA256. When unset, request records are disabled (ADR-015). |
 | `PCG_VECTOR_BACKEND` | `qdrant` \| `pinecone` \| `upstash` \| `memory`. |
@@ -199,6 +202,7 @@ Access control: single-tenant deployment in v1. No Supabase/RLS (ADR-007). Admin
 | `PCG_SEMANTIC_CACHE` | `true` turns the semantic cache on (default `false`; needs `PCG_TENANT_HASH_SALT`, refused when `PCG_LOG_MODE=off`; ADR-021). |
 | `PCG_SEMANTIC_TIMEOUT_S` | Embedding plus lookup must finish within this or the request goes upstream (default 2.0). The first lookup loads the model, so it may time out once. |
 | `PCG_CACHE_TTL_S` | Semantic cache entry TTL (default 3600). |
+| `PCG_SEMANTIC_CLEANUP_INTERVAL_S` | Seconds between purges of expired semantic entries (default 300). |
 | `PCG_PROVIDER_CACHE_TTL_S` | Assumed provider cache TTL for EXPLICIT_BREAKPOINT classification (default 300). |
 | `PCG_AUTOPREFIX_CACHE_TTL_MAX_S` | AUTO_PREFIX classification: a gap beyond this is the only time `TTL_EXPIRED` is asserted, since those providers' lifetime is only a lower bound (ADR-017). Default 86400 (24 h). |
 | `PCG_LOG_MODE` | `off` \| `hash` \| `full`. |
