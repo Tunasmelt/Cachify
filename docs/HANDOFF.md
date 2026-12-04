@@ -7,7 +7,7 @@ updated: 2026-12-04
 
 # Handoff
 
-**Current phase:** Phase 4 (semantic cache). M4.1 to M4.6 done (embedder, vector store, keys and eligibility, replay and gateway wiring, cleanup and invalidation, per-request log mode); the G4 review (PR #40) is updated to pass once M4.6 lands. Gate reviews G0 to G3 are in `reviews/` (G1 conditional, live check pending).
+**Current phase:** Phase 4 (semantic cache). M4.1 to M4.6 done (embedder, vector store, keys and eligibility, replay and gateway wiring, cleanup and invalidation, per-request log mode); Gate G4 reviewed: **pass** (`reviews/phase-4-gate.md`, PR #40). Gate reviews G0 to G4 are in `reviews/` (G1 conditional, live check pending). Gate reviews G0 to G3 are in `reviews/` (G1 conditional, live check pending).
 
 **Orchestration workflow:** Codex CLI (`codex exec`, medium reasoning) implements one milestone at a time on its own branch, with an explicit "implementation only" instruction — it does not run `git add`/`commit`/`push`, does not open the PR, and does not self-audit or declare a milestone done. Claude reads Codex's full transcript (not just its summary, which has previously claimed success on a no-op run), independently re-runs the gate commands, reviews the diff line by line, stages, commits, pushes, opens the PR, watches CI, and posts the audit as a PR comment. The user merges (or Claude merges once told to). Dependabot PRs get the same treatment (audited, CI checked, merged) rather than auto-merge.
 
