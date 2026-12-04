@@ -1,0 +1,37 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "role": "model",
+        "parts": [
+          {
+            "text": "Partial"
+          }
+        ]
+      },
+      "finishReason": "SAFETY",
+      "index": 0
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 5000,
+    "cachedContentTokenCount": 4096,
+    "candidatesTokenCount": 280,
+    "thoughtsTokenCount": 20,
+    "totalTokenCount": 5300,
+    "promptTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 5000
+      }
+    ],
+    "cacheTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 4096
+      }
+    ]
+  },
+  "modelVersion": "gemini-test-001",
+  "responseId": "resp-gemini-1"
+}

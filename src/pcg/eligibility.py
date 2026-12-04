@@ -15,6 +15,7 @@ The client controls this per request with ``x-pcg-semantic``: ``bypass`` skips l
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from pcg.adapters.gemini import answer_problem as _gemini_ineligible
 from pcg.adapters.openai_responses import answer_problem as _openai_responses_ineligible
 from pcg.adapters.types import CanonicalRequest
 
@@ -24,8 +25,16 @@ PROVIDER_DEFAULT_TEMPERATURE = 1.0
 
 
 # Earlier turns (previous_response_id, conversation), a stored prompt template (prompt) or a
-# background run: the answer depends on something outside the request body.
-_SERVER_STATE_PARAMS = ("previous_response_id", "conversation", "prompt", "background")
+# background run (Responses), or an explicit context cache (Gemini ``cachedContent``):
+# the answer depends on something outside the request body.
+_SERVER_STATE_PARAMS = (
+    "previous_response_id",
+    "conversation",
+    "prompt",
+    "background",
+    "cachedContent",
+    "cached_content",
+)
 
 
 @dataclass(frozen=True)
@@ -50,18 +59,24 @@ def request_ineligible(
 ) -> str | None:
     if flags.bypass:
         return "bypassed by the client"
-    temperature = request.params.get("temperature", PROVIDER_DEFAULT_TEMPERATURE)
+    # Gemini nests generation parameters in generationConfig.
+    config = request.params.get("generationConfig", request.params.get("generation_config"))
+    knobs = config if isinstance(config, dict) else request.params
+    temperature = knobs.get("temperature", PROVIDER_DEFAULT_TEMPERATURE)
     if isinstance(temperature, bool) or not isinstance(temperature, int | float):
         return "temperature is not a number"
     if temperature > max_temperature and not flags.allow_high_temperature:
         return "temperature above the configured maximum"
-    choices = request.params.get("n", 1)
+    choices = request.params.get("n", knobs.get("candidateCount", 1))
     if choices != 1:
         return "more than one choice requested"
     # Responses API: context the gateway cannot see makes the request text an incomplete key.
     for name in _SERVER_STATE_PARAMS:
         if request.params.get(name) not in (None, False):
             return f"{name} refers to state held by the provider"
+    # A Gemini stream without alt=sse is a JSON array; replay speaks SSE only.
+    if request.stream and "alt" in request.params and request.params["alt"] != "sse":
+        return "stream is not server-sent events"
     return None
 
 
@@ -112,6 +127,8 @@ def response_ineligible(wire_format: str, status: int | None, body: object) -> s
         return _openai_chat_ineligible(body)
     if wire_format == "openai-responses":
         return _openai_responses_ineligible(body)
+    if wire_format == "gemini":
+        return _gemini_ineligible(body)
     return "wire format not supported by the semantic cache"
 
 

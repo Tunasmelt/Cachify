@@ -1,0 +1,2 @@
+data: {"candidates": [{"content": {"role": "model", "parts": [{"text": "Hi"}]}, "index": 0}], "usageMetadata": {"promptTokenCount": 5000, "cachedContentTokenCount": 4096, "totalTokenCount": 5000}, "modelVersion": "gemini-test-001", "responseId": "resp-gemini-1"}
+

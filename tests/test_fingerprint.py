@@ -285,7 +285,7 @@ def test_openai_response_eligibility() -> None:
     refused = {**plain, "choices": [{**choice, "message": {**choice["message"], "refusal": "no"}}]}
     assert response_ineligible(wire, 200, refused) == "refusal"
     assert response_ineligible(wire, 200, {**plain, "choices": [choice, choice]}) is not None
-    assert "not supported" in str(response_ineligible("gemini", 200, plain))
+    assert "not supported" in str(response_ineligible("unknown-wire", 200, plain))
 
 
 def test_thresholds_per_route() -> None:

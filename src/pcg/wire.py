@@ -8,12 +8,14 @@ from dataclasses import dataclass
 
 from pcg.adapters.anthropic import AnthropicAdapter
 from pcg.adapters.base import ProviderAdapter
+from pcg.adapters.gemini import GeminiAdapter
 from pcg.adapters.openai_chat import OpenAIChatAdapter
 from pcg.adapters.openai_responses import OpenAIResponsesAdapter
 from pcg.config import WireFormat
 from pcg.stream_tee import (
     StreamSummary,
     parse_anthropic_stream,
+    parse_gemini_stream,
     parse_openai_chat_stream,
     parse_openai_responses_stream,
 )
@@ -43,6 +45,10 @@ def _parse_openai_responses(data: bytes) -> StreamSummary:
     return parse_openai_responses_stream(data)
 
 
+def _parse_gemini(data: bytes) -> StreamSummary:
+    return parse_gemini_stream(data)
+
+
 def _anthropic_key(headers: Mapping[str, str]) -> str:
     return headers.get("x-api-key", "")
 
@@ -51,6 +57,10 @@ def _bearer_key(headers: Mapping[str, str]) -> str:
     value = headers.get("authorization", "")
     scheme, _, token = value.partition(" ")
     return token.strip() if scheme.lower() == "bearer" and token else value.strip()
+
+
+def _goog_key(headers: Mapping[str, str]) -> str:
+    return headers.get("x-goog-api-key", "")
 
 
 _SUPPORT: dict[WireFormat, WireSupport] = {
@@ -74,6 +84,14 @@ _SUPPORT: dict[WireFormat, WireSupport] = {
         extra_headers=("content-type", "openai-organization", "openai-project"),
         client_key=_bearer_key,
         parse_stream=_parse_openai_responses,
+    ),
+    # The real path is per request (models/{model}:{method}); see gateway.gemini_route.
+    WireFormat.GEMINI: WireSupport(
+        adapter=GeminiAdapter(),
+        upstream_path="/v1beta/models",
+        extra_headers=("content-type",),
+        client_key=_goog_key,
+        parse_stream=_parse_gemini,
     ),
 }
 
