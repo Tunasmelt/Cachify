@@ -1,8 +1,8 @@
 ---
 doc: ARCHITECTURE
 status: draft
-last_verified_commit: a4a0cda
-updated: 2026-11-03
+last_verified_commit: 3696c0f
+updated: 2026-12-04
 ---
 
 # Architecture
@@ -76,10 +76,10 @@ Uses a shared `httpx.AsyncClient` with connection pooling.
 
 ### 6. Diff Engine
 - Finds first index where `raw_hash` differs and classifies it (`none`, `append`, `truncated`, `serialization`, `content`). Implemented (M2.3).
-- Planned (M3.2, ADR-018): a length-capped text excerpt of that segment, produced only in `full` log mode from a bounded in-memory LRU of recent segment text and stored in `bust_events.diff_excerpt` with an expiry. Not built yet. In `hash` and `off` modes it is always NULL.
+- Excerpts (M3.2, ADR-018, `pcg/excerpt.py`): only in `full` log mode, the gateway keeps recent requests' segment text in an in-memory LRU (`SegmentTextCache`, at most 256 requests and 32 MiB, never persisted). For a BUST whose predecessor is still in it, a `- before` / `+ after` excerpt of the first changed region (80 characters of context, 600 characters in total at most) goes to `bust_events.diff_excerpt`, with `expires_at` = request time + `PCG_BODY_RETENTION_H`. A predecessor evicted or sent before a restart gives a NULL excerpt. In `hash` and `off` modes no text is held and the excerpt is always NULL.
 
 ### 7. Classifier
-Implemented in M3.1 (`pcg/classify.py`), run at insert time behind the fail-open guard and stored in `requests.classification` (NULL when the upstream call failed or classification errored). Order of rules: failed upstream -> none; `NOT_REPORTED`; `COLD_START`; then the mode-specific rules. EXPLICIT_BREAKPOINT: cache read > 0 is `HEALTHY` (`BUST` if a change before the last breakpoint reduced the read below the predecessor's cached total); read of 0 is `BELOW_MIN_LENGTH` if the total prompt is under the model minimum, else `BUST` if a content or serialization change sits at or before the last breakpoint, else `TTL_EXPIRED` if a breakpoint exists and the gap exceeds the TTL, else `UNEXPLAINED`. AUTO_PREFIX: same shape, but a change counts only if the estimated prefix before it (bytes / 4) is under the minimum, and `TTL_EXPIRED` needs the gap beyond `PCG_AUTOPREFIX_CACHE_TTL_MAX_S`. A `truncated` divergence is treated as an intact prefix for now. Unknown (NULL) cache reads are `NOT_REPORTED`, never zero, except when the stream was cut off or not fully captured (`truncated` or `complete = 0`) and reported no usage: then there is no classification (NULL), since the provider may well have reported it. Gaps are measured between request starts (`created_at - latency_ms`), because `created_at` is the completion time. The segmenter treats a top-level `cache_control` (Anthropic automatic caching) as a breakpoint on the last segment, where the provider places it.
+Implemented in M3.1 (`pcg/classify.py`), run at insert time behind the fail-open guard and stored in `requests.classification` (NULL when the upstream call failed or classification errored). Order of rules: failed upstream -> none; `NOT_REPORTED`; `COLD_START`; then the mode-specific rules. EXPLICIT_BREAKPOINT: cache read > 0 is `HEALTHY` (`BUST` if a change before the last breakpoint reduced the read below the predecessor's cached total); read of 0 is `BELOW_MIN_LENGTH` if the total prompt is under the model minimum, else `BUST` if a content or serialization change sits at or before the last breakpoint, else `TTL_EXPIRED` if a breakpoint exists and the gap exceeds the TTL, else `UNEXPLAINED`. AUTO_PREFIX: same shape, but a change counts only if the estimated prefix before it (bytes / 4) is under the minimum, and `TTL_EXPIRED` needs the gap beyond `PCG_AUTOPREFIX_CACHE_TTL_MAX_S`. A `truncated` divergence is treated as an intact prefix for now. Unknown (NULL) cache reads are `NOT_REPORTED`, never zero, except when the stream was cut off or not fully captured (`truncated` or `complete = 0`) and reported no usage: then there is no classification (NULL), since the provider may well have reported it. Gaps are measured between request starts (`created_at - latency_ms`), because `created_at` is the completion time. The segmenter treats a top-level `cache_control` (Anthropic automatic caching) as a breakpoint on the last segment, where the provider places it. A model change from the predecessor (only possible inside an `x-pcg-session`, since inferred lineage is same-model) counts as a change at segment 0 in both modes, so a resulting miss is `BUST` (M3.2).
 
 Inputs: divergence index, breakpoint positions, time since predecessor, usage numbers, model, and the adapter's `CacheProfile`. Rules are selected by `cache_mode`: EXPLICIT_BREAKPOINT uses breakpoints as below; AUTO_PREFIX has no breakpoints, so HEALTHY/BUST is judged from the first divergence versus `min_cacheable_tokens` and the provider's cache granularity; NONE or `usage_reporting = none` yields NOT_REPORTED. For AUTO_PREFIX providers, provider cache lifetime is only a lower bound (ADR-017), so TTL_EXPIRED needs a gap beyond a configured upper bound, not just beyond `default_ttl_s`.
 
@@ -93,7 +93,17 @@ Inputs: divergence index, breakpoint positions, time since predecessor, usage nu
 | BUST | Divergence before a breakpoint within TTL, cache_read = 0 or reduced. |
 | UNEXPLAINED | None of the above match. |
 
-Diagnosis rules for BUST (REQ-BD-07) run against the diff: regexes for ISO timestamps / UUIDs, tool name order comparison, raw≠canon equality check, earlier-message mutation detection, model field change, breakpoint placed after a segment that changed in the last N requests.
+Diagnosis for BUST (REQ-BD-07, M3.2, `pcg/diagnose.py`) runs at insert time behind the fail-open guard, only for BUST. It is stored in `requests.diagnosis` and as one `bust_events` row (segment index, diagnosis, excerpt, `est_tokens_lost` = predecessor's cached tokens minus this read, clamped at 0). Rules, first match wins:
+
+| Diagnosis | Rule |
+|---|---|
+| MODEL_CHANGE | Predecessor's model differs. |
+| SERIALIZATION | Divergence kind is `serialization` (raw differs, canonical equal). |
+| TOOL_REORDER | The divergent segment is a tool, and the tools' canonical hashes are the same multiset in a different order. |
+| VOLATILE_VALUE | The divergent segment's text contains an ISO date/datetime or a UUID. The scan runs in memory on the current request in every log mode; only segment indexes leave it. |
+| VOLATILE_PREFIX | The predecessor diverged (content or serialization) at the same index, so the segment changes request after request. In EXPLICIT_BREAKPOINT mode a breakpoint must sit at or after it. |
+| HISTORY_REWRITE | The divergent segment is a message (an earlier turn edited, summarized or replaced). |
+| PREFIX_EDIT | Anything else, e.g. an edited system prompt or tool definition. |
 
 ### 8. Semantic Cache
 - **Fingerprint**: `sha256(tenant_hash, wire_format, upstream, model, canon_hash(system), canon_hash(tools), policy_version)` (ADR-005, 012). Hits never cross wire formats; stored responses are wire-native.
@@ -147,7 +157,7 @@ bodies(
 )
 ```
 
-Built so far: `requests` (with `classification`; no diagnosis or semantic columns) and `segments`, via Alembic migrations 0001-0005. `bust_events`, `cache_entries` and `bodies` are planned. The `requests` table is defined twice (SQLAlchemy Table and migration 0001); see ADR-015.
+Built so far: `requests` (with `classification` and `diagnosis`; no semantic columns), `segments` and `bust_events` (with `created_at` and `expires_at`; `segment_idx` is NULL for a model change), via Alembic migrations 0001-0006. `cache_entries` and `bodies` are planned. The `requests` table is defined twice (SQLAlchemy Table and migration 0001); see ADR-015.
 
 Access control: single-tenant deployment in v1. No Supabase/RLS (ADR-007). Admin API protected by gateway token; every query filters by tenant_hash where applicable.
 

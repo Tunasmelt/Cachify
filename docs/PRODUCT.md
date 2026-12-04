@@ -49,7 +49,7 @@ Two components behind one proxy:
 | REQ-BD-04 | Find the first divergent segment vs. predecessor and produce a human-readable diff. |
 | REQ-BD-05 | Record provider usage: input, cache write, cache read, output tokens. |
 | REQ-BD-06 | Classify each request: HEALTHY, COLD_START, TTL_EXPIRED, BELOW_MIN_LENGTH, BUST, UNEXPLAINED, NOT_REPORTED (provider reports no cache usage). Rules adapt to the provider's cache mode (ADR-013). |
-| REQ-BD-07 | For BUST, attach a diagnosis from a rule set: timestamp/UUID in prefix, tool reorder, serialization nondeterminism (raw differs, canonical equal), history rewrite/summarization, model change, breakpoint after volatile content. |
+| REQ-BD-07 | For BUST, attach a diagnosis from a rule set: timestamp/UUID in prefix, tool reorder, serialization nondeterminism (raw differs, canonical equal), history rewrite/summarization, model change, breakpoint after volatile content. Code names: VOLATILE_VALUE, TOOL_REORDER, SERIALIZATION, HISTORY_REWRITE, MODEL_CHANGE, VOLATILE_PREFIX, plus PREFIX_EDIT as the fallback. |
 | REQ-BD-08 | CLI report: per-session hit rate, busts with diffs, estimated tokens/cost lost. |
 
 ### Semantic Cache (SC)

@@ -9,11 +9,14 @@ one, the predecessor is the recent same-tenant, same-model request sharing the l
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+from uuid import uuid4
 
-from pcg.classify import ClassifyConfig, resolve_classification
+from pcg.classify import CacheClass, ClassifyConfig, predecessor_cached, resolve_classification
+from pcg.diagnose import diagnose
 from pcg.diff import Divergence, resolve_divergence
+from pcg.excerpt import SegmentTextCache, make_excerpt
 from pcg.failopen import guard
-from pcg.store import RequestRecord, RequestStore, SegmentRow
+from pcg.store import BustEvent, RequestRecord, RequestStore, SegmentRow
 
 SOURCE_SESSION = "session"
 SOURCE_INFERRED = "inferred"
@@ -71,6 +74,64 @@ def resolve_predecessor(
     return Predecessor(found, SOURCE_INFERRED) if found else None
 
 
+def build_bust_event(
+    store: RequestStore,
+    record: RequestRecord,
+    divergence: Divergence | None,
+    segment_rows: Sequence[SegmentRow],
+    config: ClassifyConfig,
+    volatile: frozenset[int],
+) -> BustEvent | None:
+    """Diagnose a BUST (REQ-BD-07). The excerpt is attached separately, in full log mode only."""
+    if record.predecessor_id is None:
+        return None
+    predecessor = store.predecessor_summary(record.predecessor_id)
+    if predecessor is None:
+        return None
+    model_changed = predecessor.model is not None and predecessor.model != record.model
+    diagnosis = diagnose(
+        divergence,
+        model_changed,
+        segment_rows,
+        store.segment_infos(record.predecessor_id),
+        volatile,
+        (predecessor.divergence_index, predecessor.divergence_kind),
+        config.profile.cache_mode,
+    )
+    cached_before = predecessor_cached(predecessor, config.profile.cache_mode)
+    read = record.cache_read_tokens
+    lost = None if cached_before is None or read is None else max(cached_before - read, 0)
+    return BustEvent(
+        id=str(uuid4()),
+        request_id=record.id,
+        created_at=record.created_at,
+        segment_idx=None if model_changed or divergence is None else divergence.index,
+        diagnosis=diagnosis.value,
+        diff_excerpt=None,
+        est_tokens_lost=lost,
+        expires_at=None,
+    )
+
+
+def excerpt_for(
+    event: BustEvent,
+    predecessor_id: str,
+    texts: Sequence[str],
+    text_cache: SegmentTextCache,
+    body_retention_h: int,
+) -> BustEvent:
+    index = event.segment_idx
+    previous = text_cache.get(predecessor_id)
+    if index is None or previous is None or index >= len(previous) or index >= len(texts):
+        return event
+    expires = datetime.fromisoformat(event.created_at) + timedelta(hours=body_retention_h)
+    return replace(
+        event,
+        diff_excerpt=make_excerpt(previous[index], texts[index]),
+        expires_at=expires.isoformat(),
+    )
+
+
 def insert_with_lineage(
     store: RequestStore,
     record: RequestRecord,
@@ -79,8 +140,12 @@ def insert_with_lineage(
     window_requests: int,
     window_s: int,
     classify: ClassifyConfig | None = None,
+    volatile: frozenset[int] = frozenset(),
+    texts: Sequence[str] | None = None,
+    text_cache: SegmentTextCache | None = None,
 ) -> None:
-    """Insert the request; a lineage or classification failure never blocks it (fail-open)."""
+    """Insert the request; a lineage, classification or diagnosis failure never blocks it
+    (fail-open). ``texts`` and ``text_cache`` are given only in ``full`` log mode (ADR-018)."""
     divergence: Divergence | None = None
     predecessor: Predecessor | None = guard(
         "lineage",
@@ -125,11 +190,41 @@ def insert_with_lineage(
         )
         if classification is not None:
             record = replace(record, classification=classification.value)
-    store.insert(record, segment_rows)
+    event: BustEvent | None = None
+    if classify is not None and record.classification == CacheClass.BUST.value:
+        event = guard(
+            "diagnose",
+            build_bust_event,
+            store,
+            record,
+            divergence,
+            segment_rows,
+            classify,
+            volatile,
+            default=None,
+        )
+        if event is not None:
+            record = replace(record, diagnosis=event.diagnosis)
+            if texts is not None and text_cache is not None and record.predecessor_id:
+                event = guard(
+                    "excerpt",
+                    excerpt_for,
+                    event,
+                    record.predecessor_id,
+                    texts,
+                    text_cache,
+                    classify.body_retention_h,
+                    default=event,
+                )
+    store.insert(record, segment_rows, event)
+    if texts is not None and text_cache is not None:
+        guard("segment_text_cache", text_cache.put, record.id, texts, default=None)
 
 
 __all__ = [
     "Predecessor",
+    "build_bust_event",
+    "excerpt_for",
     "best_candidate",
     "common_prefix_len",
     "insert_with_lineage",

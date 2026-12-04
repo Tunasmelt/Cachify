@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from pcg.adapters.types import CanonicalRequest, Usage
+from pcg.diagnose import has_volatile_value
 from pcg.hashing import hash_segments
 from pcg.store import RequestRecord, SegmentRow
 
@@ -69,4 +70,25 @@ def build_segment_rows(request_id: str, request: CanonicalRequest) -> tuple[Segm
     )
 
 
-__all__ = ["build_record", "build_segment_rows", "tenant_hash_for"]
+def segment_texts(request: CanonicalRequest) -> tuple[str, ...]:
+    """Decoded text of every segment, in idx order. Held in memory only, never stored."""
+    ordered = sorted(request.segments, key=lambda segment: segment.idx)
+    return tuple(segment.raw.decode("utf-8", errors="replace") for segment in ordered)
+
+
+def volatile_segments(request: CanonicalRequest) -> frozenset[int]:
+    """Indexes of segments containing a timestamp or UUID. Only the indexes leave memory."""
+    return frozenset(
+        segment.idx
+        for segment in request.segments
+        if has_volatile_value(segment.raw.decode("utf-8", errors="replace"))
+    )
+
+
+__all__ = [
+    "build_record",
+    "build_segment_rows",
+    "segment_texts",
+    "tenant_hash_for",
+    "volatile_segments",
+]
