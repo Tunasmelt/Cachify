@@ -1,6 +1,7 @@
 """The /v1/responses routes end to end: passthrough, records, and the semantic cache (M5.3)."""
 
 import json
+import logging
 import re
 from pathlib import Path
 from typing import Any
@@ -272,3 +273,36 @@ def test_openai_sdk_parses_the_replayed_responses_stream(tmp_path: Path) -> None
     assert completed.response.usage is not None
     assert completed.response.usage.input_tokens_details.cached_tokens == 1536
     assert [e.sequence_number for e in events] == list(range(len(events)))
+
+
+def test_key_is_absent_from_db_logs_and_fixtures(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # SECURITY.md per-gate checklist, bearer style on /v1/responses (G6): plain and streamed,
+    # full log mode and the semantic cache on, so every table that can hold content is written.
+    caplog.set_level(logging.DEBUG)
+    db = tmp_path / "pcg.db"
+    plain = json.loads(fixture_bytes("request_plain.json"))
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if json.loads(request.content).get("stream"):
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/event-stream"},
+                stream=ChunkedAsyncStream(fixture_bytes("stream_plain.sse")),
+            )
+        return httpx.Response(
+            200,
+            content=fixture_bytes("response_plain.json"),
+            headers={"content-type": "application/json"},
+        )
+
+    with client_for(handler, db, log_mode="full", semantic_cache=True) as client:
+        for body in (plain, plain, {**plain, "stream": True}):
+            response = client.post("/v1/responses", json=body, headers=AUTH)
+            assert response.status_code == 200
+
+    assert len(rows_at(db)) == 3
+    assert KEY.encode() not in db.read_bytes()
+    assert KEY not in caplog.text
+    assert not [p for p in FIXTURES.iterdir() if KEY.encode() in p.read_bytes()]
