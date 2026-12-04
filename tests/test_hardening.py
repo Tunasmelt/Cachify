@@ -1,0 +1,245 @@
+"""Phase 6 hardening (M6.7, ADR-033): the retention job, upstream URL checks, log redaction."""
+
+import logging
+import time
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+from sqlalchemy import select
+
+from pcg import redact
+from pcg.config import Settings, check_base_url
+from pcg.gateway import create_app, purge_expired_content
+from pcg.store import RequestStore, bust_events, semantic_responses
+
+NOW = datetime(2026, 12, 4, 12, 0, tzinfo=UTC)
+SALT = "s" * 40
+ADMIN = "hardening-admin-token-0123456789"
+
+
+# --- retention job --------------------------------------------------------------------------
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> Iterator[RequestStore]:
+    db = RequestStore(f"sqlite:///{(tmp_path / 'pcg.db').as_posix()}")
+    db.migrate(quiet=True)
+    yield db
+    db.dispose()
+
+
+def add_bust(store: RequestStore, event_id: str, excerpt: str | None, expires: datetime) -> None:
+    with store.engine.begin() as connection:
+        connection.execute(
+            bust_events.insert().values(
+                id=event_id,
+                request_id=f"req-{event_id}",
+                created_at=(expires - timedelta(hours=24)).isoformat(),
+                segment_idx=0,
+                diagnosis="VOLATILE_VALUE",
+                diff_excerpt=excerpt,
+                est_tokens_lost=10,
+                expires_at=expires.isoformat(),
+            )
+        )
+
+
+def add_body(store: RequestStore, entry_id: str, expires: datetime) -> None:
+    with store.engine.begin() as connection:
+        connection.execute(
+            semantic_responses.insert().values(
+                id=entry_id,
+                created_at=(expires - timedelta(hours=1)).isoformat(),
+                expires_at=expires.isoformat(),
+                tenant_hash="t",
+                scope="s",
+                fingerprint="f",
+                upstream="u",
+                wire_format="anthropic-messages",
+                model="m",
+                policy_version="1",
+                embed_model="e",
+                body="{}",
+            )
+        )
+
+
+def excerpts(store: RequestStore) -> dict[str, str | None]:
+    with store.engine.connect() as connection:
+        rows = connection.execute(select(bust_events.c.id, bust_events.c.diff_excerpt))
+        return {row.id: row.diff_excerpt for row in rows}
+
+
+def bodies(store: RequestStore) -> set[str]:
+    with store.engine.connect() as connection:
+        return set(connection.scalars(select(semantic_responses.c.id)))
+
+
+def test_expired_excerpts_are_cleared_and_bust_events_kept(store: RequestStore) -> None:
+    add_bust(store, "old", "- secret prompt text", NOW - timedelta(seconds=1))
+    add_bust(store, "edge", "- expires right now", NOW)
+    add_bust(store, "fresh", "- still within retention", NOW + timedelta(hours=1))
+    add_bust(store, "hash-mode", None, NOW - timedelta(hours=1))
+
+    assert store.purge_expired_excerpts(NOW.isoformat()) == 2
+    assert excerpts(store) == {
+        "old": None,
+        "edge": None,
+        "fresh": "- still within retention",
+        "hash-mode": None,
+    }
+    assert store.purge_expired_excerpts(NOW.isoformat()) == 0
+
+
+def test_retention_deletes_expired_bodies_only_when_the_semantic_cache_is_off(
+    store: RequestStore,
+) -> None:
+    add_body(store, "expired", NOW - timedelta(minutes=1))
+    add_body(store, "live", NOW + timedelta(minutes=1))
+    add_bust(store, "old", "- text", NOW - timedelta(minutes=1))
+
+    # On: the semantic cache's own cleanup removes bodies with their vectors.
+    assert purge_expired_content(store, semantic_on=True, now=NOW) == (1, 0)
+    assert bodies(store) == {"expired", "live"}
+    # Off: nothing else would ever remove them.
+    assert purge_expired_content(store, semantic_on=False, now=NOW) == (0, 1)
+    assert bodies(store) == {"live"}
+
+
+def test_retention_job_runs_at_startup(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{(tmp_path / 'pcg.db').as_posix()}"
+    seeded = RequestStore(db_url)
+    seeded.migrate(quiet=True)
+    add_bust(seeded, "old", "- secret prompt text", datetime.now(UTC) - timedelta(hours=1))
+    seeded.dispose()
+
+    settings = Settings(_env_file=None, tenant_hash_salt=SALT)  # type: ignore[call-arg, arg-type]
+    with TestClient(create_app(settings, db_url=db_url)):
+        check = RequestStore(db_url)
+        try:
+            for _ in range(200):
+                if excerpts(check) == {"old": None}:
+                    break
+                time.sleep(0.02)
+            assert excerpts(check) == {"old": None}
+        finally:
+            check.dispose()
+
+
+# --- upstream URLs (REQ-SEC-03) -------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://api.anthropic.com",
+        "https://generativelanguage.googleapis.com/",
+        "https://gateway.example.com:8443/v1",
+        "http://localhost:11434",
+        "http://127.0.0.1:8000",
+        "http://[::1]:8000",
+        "http://10.0.0.5",
+        "http://192.168.1.20:8080",
+        "http://ollama:11434",
+        "http://host.docker.internal:18999",
+        "http://upstream.invalid",
+        "http://llm.lan",
+        "http://testserver",
+    ],
+)
+def test_accepted_upstream_urls(url: str) -> None:
+    assert check_base_url(url) == url
+
+
+@pytest.mark.parametrize(
+    ("url", "reason"),
+    [
+        ("http://api.openai.com", "plain http"),
+        ("http://8.8.8.8", "plain http"),
+        ("https://169.254.169.254/latest", "link-local"),
+        ("http://169.254.169.254", "link-local"),
+        ("https://[fe80::1]", "link-local"),
+        ("https://[::ffff:169.254.169.254]", "link-local"),
+        ("https://[fd00:ec2::254]", "metadata"),
+        ("https://100.100.100.200", "metadata"),
+        ("http://metadata.google.internal", "metadata host"),
+        ("https://metadata", "metadata host"),
+        ("https://0.0.0.0", "unspecified"),
+        ("https://224.0.0.1", "link-local"),
+        ("ftp://api.anthropic.com", "must start with"),
+        ("file:///etc/passwd", "must start with"),
+        ("api.anthropic.com", "must start with"),
+        ("https://user:pass@api.anthropic.com", "credentials"),
+        ("https://api.anthropic.com/?key=abc", "query"),
+        ("https://api.anthropic.com/#x", "query"),
+        ("https://", "host"),
+        ("https://api.anthropic.com:99999", "Port"),
+    ],
+)
+def test_refused_upstream_urls(url: str, reason: str) -> None:
+    with pytest.raises(ValueError, match=reason):
+        check_base_url(url)
+
+
+def test_allow_http_opts_in_for_a_public_host_but_never_for_metadata() -> None:
+    assert check_base_url("http://api.example.com", allow_http=True)
+    with pytest.raises(ValueError, match="link-local"):
+        check_base_url("http://169.254.169.254", allow_http=True)
+
+
+def test_settings_refuse_a_bad_upstream_at_startup() -> None:
+    upstream = {"wire_format": "anthropic-messages", "auth_style": "x-api-key"}
+    with pytest.raises(ValidationError, match="plain http"):
+        Settings(_env_file=None, upstreams={"p": {**upstream, "base_url": "http://api.x.com"}})  # type: ignore[call-arg, dict-item]
+    ok = Settings(  # type: ignore[call-arg]
+        _env_file=None,
+        upstreams={"p": {**upstream, "base_url": "http://api.x.com", "allow_http": True}},  # type: ignore[dict-item]
+    )
+    assert ok.upstreams["p"].allow_http
+
+
+# --- log redaction --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "hidden"),
+    [
+        ("upstream said: invalid x-api-key sk-ant-api03-abcdefghijklmnop", "sk-ant-api03"),
+        ("Incorrect API key provided: sk-proj-ABCDEFGHIJKLMNOPQRST", "sk-proj-ABCD"),
+        ("GET https://x.googleapis.com/v1?key=AIzaSyA1234567890abcdefghijklmnopqrstu", "AIzaSy"),
+        ("authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig", "eyJhbGci"),
+        ("headers={'x-goog-api-key': 'not-a-google-format-key'}", "not-a-google"),
+        ("POST /v1?api_key=plainvalue123&alt=sse", "plainvalue123"),
+    ],
+)
+def test_redact_hides_key_shapes(text: str, hidden: str) -> None:
+    out = redact.redact(text)
+    assert hidden not in out and redact.REDACTED in out
+
+
+def test_redact_hides_configured_secrets_and_keeps_ordinary_text() -> None:
+    assert redact.redact(f"token {ADMIN} used", [ADMIN]) == "token [REDACTED] used"
+    plain = "semantic cleanup bodies=3 vectors=3 component=semantic_lookup error=TimeoutError"
+    assert redact.redact(plain) == plain
+
+
+def test_gateway_scrubs_its_secrets_from_logs(caplog: pytest.LogCaptureFixture) -> None:
+    settings = Settings(_env_file=None, admin_token=ADMIN, tenant_hash_salt=SALT)  # type: ignore[call-arg, arg-type]
+    create_app(settings, db_url="sqlite://")
+    caplog.set_level(logging.INFO)
+    child = logging.getLogger("pcg.gateway")
+    child.info("admin %s salt %s key %s", ADMIN, SALT, "sk-ant-api03-zzzzzzzzzzzz")
+    try:
+        raise RuntimeError(f"upstream echoed {ADMIN}")
+    except RuntimeError:
+        logging.getLogger("httpx").exception("failed")
+    text = caplog.text
+    assert ADMIN not in text and SALT not in text and "sk-ant-api03" not in text
+    assert text.count(redact.REDACTED) >= 4
+    # One filter per logger, however many apps are created.
+    create_app(settings, db_url="sqlite://")
+    assert sum(isinstance(f, redact.RedactingFilter) for f in child.filters) == 1
