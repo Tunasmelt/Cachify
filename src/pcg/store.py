@@ -15,6 +15,7 @@ from sqlalchemy import (
     PrimaryKeyConstraint,
     Table,
     Text,
+    and_,
     cast,
     create_engine,
     event,
@@ -122,6 +123,11 @@ semantic_tags = Table(
 _BATCH = 500  # ids per IN (...) clause, well under SQLite's parameter limit
 # Semantic hits never reached the provider, so they are left out of lineage.
 _NOT_A_HIT = or_(requests.c.semantic.is_(None), requests.c.semantic != "hit")
+# A predecessor must have reached the provider and succeeded: a semantic hit never did, and a
+# failed call (a 503 the client then retried) has no usage, so it says nothing about the cache.
+_A_PREDECESSOR = and_(
+    _NOT_A_HIT, requests.c.upstream_status >= 200, requests.c.upstream_status < 300
+)
 
 
 @dataclass(frozen=True)
@@ -287,7 +293,7 @@ class RequestStore:
             .where(
                 requests.c.tenant_hash == tenant_hash,
                 requests.c.session_id == session_id,
-                _NOT_A_HIT,
+                _A_PREDECESSOR,
             )
             .order_by(requests.c.created_at.desc())
             .limit(1)
@@ -305,7 +311,7 @@ class RequestStore:
                 requests.c.tenant_hash == tenant_hash,
                 requests.c.model == model,
                 requests.c.created_at >= since,
-                _NOT_A_HIT,
+                _A_PREDECESSOR,
             )
             .order_by(requests.c.created_at.desc())
             .limit(limit)

@@ -1,0 +1,2025 @@
+{
+  "date": "2026-12-04",
+  "model": "gemini-3.5-flash-lite",
+  "prices_usd_per_mtok": {
+    "cache_read": 0.03,
+    "input": 0.3,
+    "output": 2.5
+  },
+  "runs": [
+    {
+      "bust_diagnoses": {
+        "PREFIX_EDIT": 4,
+        "VOLATILE_PREFIX": 10
+      },
+      "calls": [
+        {
+          "cached": 0,
+          "prompt": 7963,
+          "score": null,
+          "semantic": "miss",
+          "session": "naive-0"
+        },
+        {
+          "cached": 0,
+          "prompt": 8921,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-0"
+        },
+        {
+          "cached": 0,
+          "prompt": 10606,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-0"
+        },
+        {
+          "cached": 0,
+          "prompt": 7960,
+          "score": null,
+          "semantic": "miss",
+          "session": "naive-1"
+        },
+        {
+          "cached": 0,
+          "prompt": 10192,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-1"
+        },
+        {
+          "cached": 0,
+          "prompt": 11924,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-1"
+        },
+        {
+          "cached": 0,
+          "prompt": 7951,
+          "score": null,
+          "semantic": "miss",
+          "session": "naive-2"
+        },
+        {
+          "cached": 0,
+          "prompt": 9978,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-2"
+        },
+        {
+          "cached": 0,
+          "prompt": 10621,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-2"
+        },
+        {
+          "cached": 0,
+          "prompt": 11772,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-2"
+        },
+        {
+          "cached": 0,
+          "prompt": 7956,
+          "score": null,
+          "semantic": "miss",
+          "session": "naive-3"
+        },
+        {
+          "cached": 0,
+          "prompt": 10718,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-3"
+        },
+        {
+          "cached": 0,
+          "prompt": 12839,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-3"
+        },
+        {
+          "cached": 0,
+          "prompt": 12927,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-3"
+        },
+        {
+          "cached": 0,
+          "prompt": 13073,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-3"
+        },
+        {
+          "cached": 0,
+          "prompt": 13578,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-3"
+        },
+        {
+          "cached": 0,
+          "prompt": 15167,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-3"
+        },
+        {
+          "cached": 0,
+          "prompt": 15217,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-3"
+        }
+      ],
+      "metrics": {
+        "busts": {
+          "by_diagnosis": {
+            "PREFIX_EDIT": 4,
+            "VOLATILE_PREFIX": 10
+          },
+          "count": 14,
+          "est_tokens_lost": 0
+        },
+        "classes": {
+          "BUST": 14,
+          "COLD_START": 3,
+          "UNEXPLAINED": 1
+        },
+        "provider_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "hit_ratio": 0.0,
+          "prompt_tokens": 199363
+        },
+        "requests": 19,
+        "savings": {
+          "provider_cache_usd": 0.0,
+          "semantic_cache_usd": 0.0,
+          "total_usd": 0.0
+        },
+        "semantic_cache": {
+          "bypassed": 0,
+          "hit_ratio": 0.0,
+          "hits": 0,
+          "ineligible": 14,
+          "lookups": 5,
+          "misses": 5,
+          "saved_input_tokens": 0,
+          "saved_output_tokens": 0
+        }
+      },
+      "provider_usage": {
+        "cached": 0,
+        "calls": 18,
+        "output": 691,
+        "prompt": 199363
+      },
+      "records": [
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7963,
+          "semantic": "miss",
+          "session_id": "naive-0",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "PREFIX_EDIT",
+          "input_tokens": 8921,
+          "semantic": "ineligible",
+          "session_id": "naive-0",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "VOLATILE_PREFIX",
+          "input_tokens": 10606,
+          "semantic": "ineligible",
+          "session_id": "naive-0",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7960,
+          "semantic": "miss",
+          "session_id": "naive-1",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "PREFIX_EDIT",
+          "input_tokens": 10192,
+          "semantic": "ineligible",
+          "session_id": "naive-1",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "VOLATILE_PREFIX",
+          "input_tokens": 11924,
+          "semantic": "ineligible",
+          "session_id": "naive-1",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7951,
+          "semantic": "miss",
+          "session_id": "naive-2",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "PREFIX_EDIT",
+          "input_tokens": 9978,
+          "semantic": "ineligible",
+          "session_id": "naive-2",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "VOLATILE_PREFIX",
+          "input_tokens": 10621,
+          "semantic": "ineligible",
+          "session_id": "naive-2",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "VOLATILE_PREFIX",
+          "input_tokens": 11772,
+          "semantic": "ineligible",
+          "session_id": "naive-2",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": null,
+          "classification": null,
+          "diagnosis": null,
+          "input_tokens": null,
+          "semantic": "miss",
+          "session_id": "naive-3",
+          "upstream_status": 503
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "UNEXPLAINED",
+          "diagnosis": null,
+          "input_tokens": 7956,
+          "semantic": "miss",
+          "session_id": "naive-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "PREFIX_EDIT",
+          "input_tokens": 10718,
+          "semantic": "ineligible",
+          "session_id": "naive-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "VOLATILE_PREFIX",
+          "input_tokens": 12839,
+          "semantic": "ineligible",
+          "session_id": "naive-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "VOLATILE_PREFIX",
+          "input_tokens": 12927,
+          "semantic": "ineligible",
+          "session_id": "naive-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "VOLATILE_PREFIX",
+          "input_tokens": 13073,
+          "semantic": "ineligible",
+          "session_id": "naive-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "VOLATILE_PREFIX",
+          "input_tokens": 13578,
+          "semantic": "ineligible",
+          "session_id": "naive-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "VOLATILE_PREFIX",
+          "input_tokens": 15167,
+          "semantic": "ineligible",
+          "session_id": "naive-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "VOLATILE_PREFIX",
+          "input_tokens": 15217,
+          "semantic": "ineligible",
+          "session_id": "naive-3",
+          "upstream_status": 200
+        }
+      ],
+      "repeat": 1,
+      "report_total": {
+        "busts": 14,
+        "classes": {
+          "BUST": 14,
+          "COLD_START": 3,
+          "UNEXPLAINED": 1
+        },
+        "hit_ratio": 0.0,
+        "requests": 19,
+        "session": "TOTAL",
+        "tokens_lost": 0
+      },
+      "retries": 1,
+      "run": "naive",
+      "semantic_outcomes": {
+        "ineligible": 14,
+        "miss": 4
+      },
+      "work": {
+        "tasks": 4,
+        "tool_calls": 15,
+        "unfinished": 1
+      }
+    },
+    {
+      "bust_diagnoses": {},
+      "calls": [
+        {
+          "cached": 4070,
+          "prompt": 7933,
+          "score": null,
+          "semantic": "miss",
+          "session": "fixed-0"
+        },
+        {
+          "cached": 6103,
+          "prompt": 8891,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-0"
+        },
+        {
+          "cached": 8138,
+          "prompt": 10571,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-0"
+        },
+        {
+          "cached": 4070,
+          "prompt": 7930,
+          "score": null,
+          "semantic": "miss",
+          "session": "fixed-1"
+        },
+        {
+          "cached": 6108,
+          "prompt": 10162,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-1"
+        },
+        {
+          "cached": 8144,
+          "prompt": 11894,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-1"
+        },
+        {
+          "cached": 0,
+          "prompt": 7921,
+          "score": null,
+          "semantic": "miss",
+          "session": "fixed-2"
+        },
+        {
+          "cached": 6107,
+          "prompt": 9948,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-2"
+        },
+        {
+          "cached": 8138,
+          "prompt": 10591,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-2"
+        },
+        {
+          "cached": 8137,
+          "prompt": 11742,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-2"
+        },
+        {
+          "cached": 0,
+          "prompt": 7926,
+          "score": null,
+          "semantic": "miss",
+          "session": "fixed-3"
+        },
+        {
+          "cached": 6110,
+          "prompt": 10688,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-3"
+        },
+        {
+          "cached": 10183,
+          "prompt": 12345,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-3"
+        },
+        {
+          "cached": 10176,
+          "prompt": 12638,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-3"
+        },
+        {
+          "cached": 12212,
+          "prompt": 14394,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-3"
+        },
+        {
+          "cached": 12206,
+          "prompt": 14899,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-3"
+        },
+        {
+          "cached": 14241,
+          "prompt": 16488,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-3"
+        }
+      ],
+      "metrics": {
+        "busts": {
+          "by_diagnosis": {},
+          "count": 0,
+          "est_tokens_lost": 0
+        },
+        "classes": {
+          "COLD_START": 4,
+          "HEALTHY": 13
+        },
+        "provider_cache": {
+          "cache_read_tokens": 124143,
+          "cache_write_tokens": 0,
+          "hit_ratio": 0.6640047924433438,
+          "prompt_tokens": 186961
+        },
+        "requests": 17,
+        "savings": {
+          "provider_cache_usd": 0.03351861,
+          "semantic_cache_usd": 0.0,
+          "total_usd": 0.03351861
+        },
+        "semantic_cache": {
+          "bypassed": 0,
+          "hit_ratio": 0.0,
+          "hits": 0,
+          "ineligible": 13,
+          "lookups": 4,
+          "misses": 4,
+          "saved_input_tokens": 0,
+          "saved_output_tokens": 0
+        }
+      },
+      "provider_usage": {
+        "cached": 124143,
+        "calls": 17,
+        "output": 802,
+        "prompt": 186961
+      },
+      "records": [
+        {
+          "cache_read_tokens": 4070,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 3863,
+          "semantic": "miss",
+          "session_id": "fixed-0",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 6103,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 2788,
+          "semantic": "ineligible",
+          "session_id": "fixed-0",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 8138,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 2433,
+          "semantic": "ineligible",
+          "session_id": "fixed-0",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 4070,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 3860,
+          "semantic": "miss",
+          "session_id": "fixed-1",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 6108,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 4054,
+          "semantic": "ineligible",
+          "session_id": "fixed-1",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 8144,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 3750,
+          "semantic": "ineligible",
+          "session_id": "fixed-1",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7921,
+          "semantic": "miss",
+          "session_id": "fixed-2",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 6107,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 3841,
+          "semantic": "ineligible",
+          "session_id": "fixed-2",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 8138,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 2453,
+          "semantic": "ineligible",
+          "session_id": "fixed-2",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 8137,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 3605,
+          "semantic": "ineligible",
+          "session_id": "fixed-2",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7926,
+          "semantic": "miss",
+          "session_id": "fixed-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 6110,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 4578,
+          "semantic": "ineligible",
+          "session_id": "fixed-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 10183,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 2162,
+          "semantic": "ineligible",
+          "session_id": "fixed-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 10176,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 2462,
+          "semantic": "ineligible",
+          "session_id": "fixed-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 12212,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 2182,
+          "semantic": "ineligible",
+          "session_id": "fixed-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 12206,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 2693,
+          "semantic": "ineligible",
+          "session_id": "fixed-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 14241,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 2247,
+          "semantic": "ineligible",
+          "session_id": "fixed-3",
+          "upstream_status": 200
+        }
+      ],
+      "repeat": 1,
+      "report_total": {
+        "busts": 0,
+        "classes": {
+          "COLD_START": 4,
+          "HEALTHY": 13
+        },
+        "hit_ratio": 0.6640047924433438,
+        "requests": 17,
+        "session": "TOTAL",
+        "tokens_lost": 0
+      },
+      "retries": 0,
+      "run": "fixed",
+      "semantic_outcomes": {
+        "ineligible": 13,
+        "miss": 4
+      },
+      "work": {
+        "tasks": 4,
+        "tool_calls": 13,
+        "unfinished": 0
+      }
+    },
+    {
+      "bust_diagnoses": {},
+      "calls": [
+        {
+          "cached": 0,
+          "prompt": 7720,
+          "score": null,
+          "semantic": "miss",
+          "session": "faq-first-0"
+        },
+        {
+          "cached": 0,
+          "prompt": 7718,
+          "score": null,
+          "semantic": "miss",
+          "session": "faq-first-1"
+        },
+        {
+          "cached": 0,
+          "prompt": 7714,
+          "score": null,
+          "semantic": "miss",
+          "session": "faq-first-2"
+        },
+        {
+          "cached": 0,
+          "prompt": 7716,
+          "score": null,
+          "semantic": "miss",
+          "session": "faq-first-3"
+        },
+        {
+          "cached": 0,
+          "prompt": 7719,
+          "score": null,
+          "semantic": "miss",
+          "session": "faq-first-4"
+        },
+        {
+          "cached": 0,
+          "prompt": 7720,
+          "score": 1.0,
+          "semantic": "hit",
+          "session": "faq-repeat-0"
+        },
+        {
+          "cached": 0,
+          "prompt": 7718,
+          "score": 1.0,
+          "semantic": "hit",
+          "session": "faq-repeat-1"
+        },
+        {
+          "cached": 0,
+          "prompt": 7714,
+          "score": 1.0,
+          "semantic": "hit",
+          "session": "faq-repeat-2"
+        },
+        {
+          "cached": 0,
+          "prompt": 7716,
+          "score": 1.0,
+          "semantic": "hit",
+          "session": "faq-repeat-3"
+        },
+        {
+          "cached": 0,
+          "prompt": 7719,
+          "score": 1.0,
+          "semantic": "hit",
+          "session": "faq-repeat-4"
+        },
+        {
+          "cached": 0,
+          "prompt": 7721,
+          "score": null,
+          "semantic": "miss",
+          "session": "faq-paraphrase-0"
+        },
+        {
+          "cached": 0,
+          "prompt": 7720,
+          "score": null,
+          "semantic": "miss",
+          "session": "faq-paraphrase-1"
+        },
+        {
+          "cached": 0,
+          "prompt": 7717,
+          "score": null,
+          "semantic": "miss",
+          "session": "faq-paraphrase-2"
+        },
+        {
+          "cached": 0,
+          "prompt": 7717,
+          "score": null,
+          "semantic": "miss",
+          "session": "faq-paraphrase-3"
+        },
+        {
+          "cached": 0,
+          "prompt": 7719,
+          "score": 0.9693,
+          "semantic": "hit",
+          "session": "faq-paraphrase-4"
+        }
+      ],
+      "metrics": {
+        "busts": {
+          "by_diagnosis": {},
+          "count": 0,
+          "est_tokens_lost": 0
+        },
+        "classes": {
+          "COLD_START": 8,
+          "UNEXPLAINED": 1
+        },
+        "provider_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "hit_ratio": 0.0,
+          "prompt_tokens": 69462
+        },
+        "requests": 17,
+        "savings": {
+          "provider_cache_usd": 0.0,
+          "semantic_cache_usd": 0.0145493,
+          "total_usd": 0.0145493
+        },
+        "semantic_cache": {
+          "bypassed": 0,
+          "hit_ratio": 0.35294117647058826,
+          "hits": 6,
+          "ineligible": 0,
+          "lookups": 17,
+          "misses": 11,
+          "saved_input_tokens": 46306,
+          "saved_output_tokens": 263
+        }
+      },
+      "provider_usage": {
+        "cached": 0,
+        "calls": 9,
+        "output": 399,
+        "prompt": 69462
+      },
+      "records": [
+        {
+          "cache_read_tokens": null,
+          "classification": null,
+          "diagnosis": null,
+          "input_tokens": null,
+          "semantic": "miss",
+          "session_id": "faq-first-0",
+          "upstream_status": 503
+        },
+        {
+          "cache_read_tokens": null,
+          "classification": null,
+          "diagnosis": null,
+          "input_tokens": null,
+          "semantic": "miss",
+          "session_id": "faq-first-0",
+          "upstream_status": 503
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "UNEXPLAINED",
+          "diagnosis": null,
+          "input_tokens": 7720,
+          "semantic": "miss",
+          "session_id": "faq-first-0",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7718,
+          "semantic": "miss",
+          "session_id": "faq-first-1",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7714,
+          "semantic": "miss",
+          "session_id": "faq-first-2",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7716,
+          "semantic": "miss",
+          "session_id": "faq-first-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7719,
+          "semantic": "miss",
+          "session_id": "faq-first-4",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": null,
+          "classification": null,
+          "diagnosis": null,
+          "input_tokens": null,
+          "semantic": "hit",
+          "session_id": "faq-repeat-0",
+          "upstream_status": null
+        },
+        {
+          "cache_read_tokens": null,
+          "classification": null,
+          "diagnosis": null,
+          "input_tokens": null,
+          "semantic": "hit",
+          "session_id": "faq-repeat-1",
+          "upstream_status": null
+        },
+        {
+          "cache_read_tokens": null,
+          "classification": null,
+          "diagnosis": null,
+          "input_tokens": null,
+          "semantic": "hit",
+          "session_id": "faq-repeat-2",
+          "upstream_status": null
+        },
+        {
+          "cache_read_tokens": null,
+          "classification": null,
+          "diagnosis": null,
+          "input_tokens": null,
+          "semantic": "hit",
+          "session_id": "faq-repeat-3",
+          "upstream_status": null
+        },
+        {
+          "cache_read_tokens": null,
+          "classification": null,
+          "diagnosis": null,
+          "input_tokens": null,
+          "semantic": "hit",
+          "session_id": "faq-repeat-4",
+          "upstream_status": null
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7721,
+          "semantic": "miss",
+          "session_id": "faq-paraphrase-0",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7720,
+          "semantic": "miss",
+          "session_id": "faq-paraphrase-1",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7717,
+          "semantic": "miss",
+          "session_id": "faq-paraphrase-2",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7717,
+          "semantic": "miss",
+          "session_id": "faq-paraphrase-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": null,
+          "classification": null,
+          "diagnosis": null,
+          "input_tokens": null,
+          "semantic": "hit",
+          "session_id": "faq-paraphrase-4",
+          "upstream_status": null
+        }
+      ],
+      "repeat": 1,
+      "report_total": {
+        "busts": 0,
+        "classes": {
+          "COLD_START": 8,
+          "UNEXPLAINED": 1
+        },
+        "hit_ratio": 0.0,
+        "requests": 17,
+        "session": "TOTAL",
+        "tokens_lost": 0
+      },
+      "retries": 2,
+      "run": "faq",
+      "semantic_outcomes": {
+        "hit": 6,
+        "miss": 9
+      },
+      "work": {
+        "questions": 15
+      }
+    },
+    {
+      "bust_diagnoses": {
+        "PREFIX_EDIT": 4,
+        "VOLATILE_PREFIX": 9
+      },
+      "calls": [
+        {
+          "cached": 0,
+          "prompt": 7963,
+          "score": null,
+          "semantic": "miss",
+          "session": "naive-0"
+        },
+        {
+          "cached": 0,
+          "prompt": 8921,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-0"
+        },
+        {
+          "cached": 0,
+          "prompt": 10606,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-0"
+        },
+        {
+          "cached": 0,
+          "prompt": 7960,
+          "score": null,
+          "semantic": "miss",
+          "session": "naive-1"
+        },
+        {
+          "cached": 0,
+          "prompt": 8591,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-1"
+        },
+        {
+          "cached": 0,
+          "prompt": 8622,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-1"
+        },
+        {
+          "cached": 0,
+          "prompt": 8737,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-1"
+        },
+        {
+          "cached": 0,
+          "prompt": 10465,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-1"
+        },
+        {
+          "cached": 0,
+          "prompt": 7951,
+          "score": null,
+          "semantic": "miss",
+          "session": "naive-2"
+        },
+        {
+          "cached": 0,
+          "prompt": 9978,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-2"
+        },
+        {
+          "cached": 0,
+          "prompt": 10621,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-2"
+        },
+        {
+          "cached": 0,
+          "prompt": 11772,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-2"
+        },
+        {
+          "cached": 0,
+          "prompt": 7956,
+          "score": null,
+          "semantic": "miss",
+          "session": "naive-3"
+        },
+        {
+          "cached": 0,
+          "prompt": 10718,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-3"
+        },
+        {
+          "cached": 10183,
+          "prompt": 12352,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-3"
+        },
+        {
+          "cached": 0,
+          "prompt": 12440,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-3"
+        },
+        {
+          "cached": 0,
+          "prompt": 12807,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-3"
+        },
+        {
+          "cached": 0,
+          "prompt": 14396,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "naive-3"
+        }
+      ],
+      "metrics": {
+        "busts": {
+          "by_diagnosis": {
+            "PREFIX_EDIT": 4,
+            "VOLATILE_PREFIX": 9
+          },
+          "count": 13,
+          "est_tokens_lost": 10183
+        },
+        "classes": {
+          "BUST": 13,
+          "COLD_START": 3,
+          "HEALTHY": 1,
+          "UNEXPLAINED": 1
+        },
+        "provider_cache": {
+          "cache_read_tokens": 10183,
+          "cache_write_tokens": 0,
+          "hit_ratio": 0.05568862930393315,
+          "prompt_tokens": 182856
+        },
+        "requests": 19,
+        "savings": {
+          "provider_cache_usd": 0.0027494100000000003,
+          "semantic_cache_usd": 0.0,
+          "total_usd": 0.0027494100000000003
+        },
+        "semantic_cache": {
+          "bypassed": 0,
+          "hit_ratio": 0.0,
+          "hits": 0,
+          "ineligible": 14,
+          "lookups": 5,
+          "misses": 5,
+          "saved_input_tokens": 0,
+          "saved_output_tokens": 0
+        }
+      },
+      "provider_usage": {
+        "cached": 10183,
+        "calls": 18,
+        "output": 764,
+        "prompt": 182856
+      },
+      "records": [
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7963,
+          "semantic": "miss",
+          "session_id": "naive-0",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "PREFIX_EDIT",
+          "input_tokens": 8921,
+          "semantic": "ineligible",
+          "session_id": "naive-0",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "VOLATILE_PREFIX",
+          "input_tokens": 10606,
+          "semantic": "ineligible",
+          "session_id": "naive-0",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7960,
+          "semantic": "miss",
+          "session_id": "naive-1",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "PREFIX_EDIT",
+          "input_tokens": 8591,
+          "semantic": "ineligible",
+          "session_id": "naive-1",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "VOLATILE_PREFIX",
+          "input_tokens": 8622,
+          "semantic": "ineligible",
+          "session_id": "naive-1",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "VOLATILE_PREFIX",
+          "input_tokens": 8737,
+          "semantic": "ineligible",
+          "session_id": "naive-1",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "VOLATILE_PREFIX",
+          "input_tokens": 10465,
+          "semantic": "ineligible",
+          "session_id": "naive-1",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": null,
+          "classification": null,
+          "diagnosis": null,
+          "input_tokens": null,
+          "semantic": "miss",
+          "session_id": "naive-2",
+          "upstream_status": 503
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "UNEXPLAINED",
+          "diagnosis": null,
+          "input_tokens": 7951,
+          "semantic": "miss",
+          "session_id": "naive-2",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "PREFIX_EDIT",
+          "input_tokens": 9978,
+          "semantic": "ineligible",
+          "session_id": "naive-2",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "VOLATILE_PREFIX",
+          "input_tokens": 10621,
+          "semantic": "ineligible",
+          "session_id": "naive-2",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "VOLATILE_PREFIX",
+          "input_tokens": 11772,
+          "semantic": "ineligible",
+          "session_id": "naive-2",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7956,
+          "semantic": "miss",
+          "session_id": "naive-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "PREFIX_EDIT",
+          "input_tokens": 10718,
+          "semantic": "ineligible",
+          "session_id": "naive-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 10183,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 2169,
+          "semantic": "ineligible",
+          "session_id": "naive-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "VOLATILE_PREFIX",
+          "input_tokens": 12440,
+          "semantic": "ineligible",
+          "session_id": "naive-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "VOLATILE_PREFIX",
+          "input_tokens": 12807,
+          "semantic": "ineligible",
+          "session_id": "naive-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "BUST",
+          "diagnosis": "VOLATILE_PREFIX",
+          "input_tokens": 14396,
+          "semantic": "ineligible",
+          "session_id": "naive-3",
+          "upstream_status": 200
+        }
+      ],
+      "repeat": 2,
+      "report_total": {
+        "busts": 13,
+        "classes": {
+          "BUST": 13,
+          "COLD_START": 3,
+          "HEALTHY": 1,
+          "UNEXPLAINED": 1
+        },
+        "hit_ratio": 0.05568862930393315,
+        "requests": 19,
+        "session": "TOTAL",
+        "tokens_lost": 10183
+      },
+      "retries": 1,
+      "run": "naive",
+      "semantic_outcomes": {
+        "ineligible": 14,
+        "miss": 4
+      },
+      "work": {
+        "tasks": 4,
+        "tool_calls": 14,
+        "unfinished": 0
+      }
+    },
+    {
+      "bust_diagnoses": {},
+      "calls": [
+        {
+          "cached": 0,
+          "prompt": 7933,
+          "score": null,
+          "semantic": "miss",
+          "session": "fixed-0"
+        },
+        {
+          "cached": 6103,
+          "prompt": 8891,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-0"
+        },
+        {
+          "cached": 8138,
+          "prompt": 10571,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-0"
+        },
+        {
+          "cached": 0,
+          "prompt": 7930,
+          "score": null,
+          "semantic": "miss",
+          "session": "fixed-1"
+        },
+        {
+          "cached": 0,
+          "prompt": 7921,
+          "score": null,
+          "semantic": "miss",
+          "session": "fixed-2"
+        },
+        {
+          "cached": 6107,
+          "prompt": 9948,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-2"
+        },
+        {
+          "cached": 8138,
+          "prompt": 10591,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-2"
+        },
+        {
+          "cached": 8137,
+          "prompt": 11742,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-2"
+        },
+        {
+          "cached": 0,
+          "prompt": 7926,
+          "score": null,
+          "semantic": "miss",
+          "session": "fixed-3"
+        },
+        {
+          "cached": 4066,
+          "prompt": 8078,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-3"
+        },
+        {
+          "cached": 6101,
+          "prompt": 9893,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-3"
+        },
+        {
+          "cached": 6096,
+          "prompt": 10075,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-3"
+        },
+        {
+          "cached": 8131,
+          "prompt": 11892,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-3"
+        },
+        {
+          "cached": 10160,
+          "prompt": 12584,
+          "score": null,
+          "semantic": "ineligible",
+          "session": "fixed-3"
+        }
+      ],
+      "metrics": {
+        "busts": {
+          "by_diagnosis": {},
+          "count": 0,
+          "est_tokens_lost": 0
+        },
+        "classes": {
+          "COLD_START": 4,
+          "HEALTHY": 10
+        },
+        "provider_cache": {
+          "cache_read_tokens": 71177,
+          "cache_write_tokens": 0,
+          "hit_ratio": 0.523456517742232,
+          "prompt_tokens": 135975
+        },
+        "requests": 14,
+        "savings": {
+          "provider_cache_usd": 0.019217790000000002,
+          "semantic_cache_usd": 0.0,
+          "total_usd": 0.019217790000000002
+        },
+        "semantic_cache": {
+          "bypassed": 0,
+          "hit_ratio": 0.0,
+          "hits": 0,
+          "ineligible": 10,
+          "lookups": 4,
+          "misses": 4,
+          "saved_input_tokens": 0,
+          "saved_output_tokens": 0
+        }
+      },
+      "provider_usage": {
+        "cached": 71177,
+        "calls": 14,
+        "output": 721,
+        "prompt": 135975
+      },
+      "records": [
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7933,
+          "semantic": "miss",
+          "session_id": "fixed-0",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 6103,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 2788,
+          "semantic": "ineligible",
+          "session_id": "fixed-0",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 8138,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 2433,
+          "semantic": "ineligible",
+          "session_id": "fixed-0",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7930,
+          "semantic": "miss",
+          "session_id": "fixed-1",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7921,
+          "semantic": "miss",
+          "session_id": "fixed-2",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 6107,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 3841,
+          "semantic": "ineligible",
+          "session_id": "fixed-2",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 8138,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 2453,
+          "semantic": "ineligible",
+          "session_id": "fixed-2",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 8137,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 3605,
+          "semantic": "ineligible",
+          "session_id": "fixed-2",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7926,
+          "semantic": "miss",
+          "session_id": "fixed-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 4066,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 4012,
+          "semantic": "ineligible",
+          "session_id": "fixed-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 6101,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 3792,
+          "semantic": "ineligible",
+          "session_id": "fixed-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 6096,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 3979,
+          "semantic": "ineligible",
+          "session_id": "fixed-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 8131,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 3761,
+          "semantic": "ineligible",
+          "session_id": "fixed-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 10160,
+          "classification": "HEALTHY",
+          "diagnosis": null,
+          "input_tokens": 2424,
+          "semantic": "ineligible",
+          "session_id": "fixed-3",
+          "upstream_status": 200
+        }
+      ],
+      "repeat": 2,
+      "report_total": {
+        "busts": 0,
+        "classes": {
+          "COLD_START": 4,
+          "HEALTHY": 10
+        },
+        "hit_ratio": 0.523456517742232,
+        "requests": 14,
+        "session": "TOTAL",
+        "tokens_lost": 0
+      },
+      "retries": 0,
+      "run": "fixed",
+      "semantic_outcomes": {
+        "ineligible": 10,
+        "miss": 4
+      },
+      "work": {
+        "tasks": 4,
+        "tool_calls": 10,
+        "unfinished": 0
+      }
+    },
+    {
+      "bust_diagnoses": {},
+      "calls": [
+        {
+          "cached": 0,
+          "prompt": 7720,
+          "score": null,
+          "semantic": "miss",
+          "session": "faq-first-0"
+        },
+        {
+          "cached": 4076,
+          "prompt": 7718,
+          "score": null,
+          "semantic": "miss",
+          "session": "faq-first-1"
+        },
+        {
+          "cached": 0,
+          "prompt": 7714,
+          "score": null,
+          "semantic": "miss",
+          "session": "faq-first-2"
+        },
+        {
+          "cached": 4076,
+          "prompt": 7716,
+          "score": null,
+          "semantic": "miss",
+          "session": "faq-first-3"
+        },
+        {
+          "cached": 0,
+          "prompt": 7719,
+          "score": null,
+          "semantic": "miss",
+          "session": "faq-first-4"
+        },
+        {
+          "cached": 0,
+          "prompt": 7720,
+          "score": 1.0,
+          "semantic": "hit",
+          "session": "faq-repeat-0"
+        },
+        {
+          "cached": 4076,
+          "prompt": 7718,
+          "score": 1.0,
+          "semantic": "hit",
+          "session": "faq-repeat-1"
+        },
+        {
+          "cached": 0,
+          "prompt": 7714,
+          "score": 1.0,
+          "semantic": "hit",
+          "session": "faq-repeat-2"
+        },
+        {
+          "cached": 4076,
+          "prompt": 7716,
+          "score": 1.0,
+          "semantic": "hit",
+          "session": "faq-repeat-3"
+        },
+        {
+          "cached": 0,
+          "prompt": 7719,
+          "score": 1.0,
+          "semantic": "hit",
+          "session": "faq-repeat-4"
+        },
+        {
+          "cached": 0,
+          "prompt": 7721,
+          "score": null,
+          "semantic": "miss",
+          "session": "faq-paraphrase-0"
+        },
+        {
+          "cached": 0,
+          "prompt": 7720,
+          "score": null,
+          "semantic": "miss",
+          "session": "faq-paraphrase-1"
+        },
+        {
+          "cached": 0,
+          "prompt": 7717,
+          "score": null,
+          "semantic": "miss",
+          "session": "faq-paraphrase-2"
+        },
+        {
+          "cached": 0,
+          "prompt": 7717,
+          "score": null,
+          "semantic": "miss",
+          "session": "faq-paraphrase-3"
+        },
+        {
+          "cached": 0,
+          "prompt": 7719,
+          "score": 0.9693,
+          "semantic": "hit",
+          "session": "faq-paraphrase-4"
+        }
+      ],
+      "metrics": {
+        "busts": {
+          "by_diagnosis": {},
+          "count": 0,
+          "est_tokens_lost": 0
+        },
+        "classes": {
+          "COLD_START": 9
+        },
+        "provider_cache": {
+          "cache_read_tokens": 8152,
+          "cache_write_tokens": 0,
+          "hit_ratio": 0.11735913161152861,
+          "prompt_tokens": 69462
+        },
+        "requests": 15,
+        "savings": {
+          "provider_cache_usd": 0.00220104,
+          "semantic_cache_usd": 0.0147668,
+          "total_usd": 0.01696784
+        },
+        "semantic_cache": {
+          "bypassed": 0,
+          "hit_ratio": 0.4,
+          "hits": 6,
+          "ineligible": 0,
+          "lookups": 15,
+          "misses": 9,
+          "saved_input_tokens": 46306,
+          "saved_output_tokens": 350
+        }
+      },
+      "provider_usage": {
+        "cached": 8152,
+        "calls": 9,
+        "output": 498,
+        "prompt": 69462
+      },
+      "records": [
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7720,
+          "semantic": "miss",
+          "session_id": "faq-first-0",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 4076,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 3642,
+          "semantic": "miss",
+          "session_id": "faq-first-1",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7714,
+          "semantic": "miss",
+          "session_id": "faq-first-2",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 4076,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 3640,
+          "semantic": "miss",
+          "session_id": "faq-first-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7719,
+          "semantic": "miss",
+          "session_id": "faq-first-4",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": null,
+          "classification": null,
+          "diagnosis": null,
+          "input_tokens": null,
+          "semantic": "hit",
+          "session_id": "faq-repeat-0",
+          "upstream_status": null
+        },
+        {
+          "cache_read_tokens": null,
+          "classification": null,
+          "diagnosis": null,
+          "input_tokens": null,
+          "semantic": "hit",
+          "session_id": "faq-repeat-1",
+          "upstream_status": null
+        },
+        {
+          "cache_read_tokens": null,
+          "classification": null,
+          "diagnosis": null,
+          "input_tokens": null,
+          "semantic": "hit",
+          "session_id": "faq-repeat-2",
+          "upstream_status": null
+        },
+        {
+          "cache_read_tokens": null,
+          "classification": null,
+          "diagnosis": null,
+          "input_tokens": null,
+          "semantic": "hit",
+          "session_id": "faq-repeat-3",
+          "upstream_status": null
+        },
+        {
+          "cache_read_tokens": null,
+          "classification": null,
+          "diagnosis": null,
+          "input_tokens": null,
+          "semantic": "hit",
+          "session_id": "faq-repeat-4",
+          "upstream_status": null
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7721,
+          "semantic": "miss",
+          "session_id": "faq-paraphrase-0",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7720,
+          "semantic": "miss",
+          "session_id": "faq-paraphrase-1",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7717,
+          "semantic": "miss",
+          "session_id": "faq-paraphrase-2",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": 0,
+          "classification": "COLD_START",
+          "diagnosis": null,
+          "input_tokens": 7717,
+          "semantic": "miss",
+          "session_id": "faq-paraphrase-3",
+          "upstream_status": 200
+        },
+        {
+          "cache_read_tokens": null,
+          "classification": null,
+          "diagnosis": null,
+          "input_tokens": null,
+          "semantic": "hit",
+          "session_id": "faq-paraphrase-4",
+          "upstream_status": null
+        }
+      ],
+      "repeat": 2,
+      "report_total": {
+        "busts": 0,
+        "classes": {
+          "COLD_START": 9
+        },
+        "hit_ratio": 0.11735913161152861,
+        "requests": 15,
+        "session": "TOTAL",
+        "tokens_lost": 0
+      },
+      "retries": 0,
+      "run": "faq",
+      "semantic_outcomes": {
+        "hit": 6,
+        "miss": 9
+      },
+      "work": {
+        "questions": 15
+      }
+    }
+  ]
+}
