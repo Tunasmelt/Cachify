@@ -256,6 +256,7 @@ def test_busts_list_and_detail_in_full_mode(tmp_path: Path) -> None:
         page = get(client, "/pcg/busts").json()
         (bust,) = page["items"]
         assert bust["diagnosis"] == "VOLATILE_VALUE" and bust["session_id"] == "s"
+        assert bust["log_mode"] == "full"
         assert "2026-12-04" in bust["diff_excerpt"]
         assert page["next_cursor"] is None
         detail = get(client, f"/pcg/requests/{bust['request_id']}").json()

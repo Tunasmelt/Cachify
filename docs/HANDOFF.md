@@ -7,13 +7,13 @@ updated: 2026-12-04
 
 # Handoff
 
-**Current phase:** Phase 5 (observability + OpenAI). M5.1 (admin API) done. Phase 4 closed: G4 **pass** (`reviews/phase-4-gate.md`). Gate reviews G0 to G4 are in `reviews/` (G1 conditional, live check pending).
+**Current phase:** Phase 5 (observability + OpenAI). M5.1 (admin API) and M5.2 (dashboard) done. Phase 4 closed: G4 **pass** (`reviews/phase-4-gate.md`). Gate reviews G0 to G4 are in `reviews/` (G1 conditional, live check pending).
 
 **Orchestration workflow:** Codex CLI (`codex exec`, medium reasoning) implements one milestone at a time on its own branch, with an explicit "implementation only" instruction — it does not run `git add`/`commit`/`push`, does not open the PR, and does not self-audit or declare a milestone done. Claude reads Codex's full transcript (not just its summary, which has previously claimed success on a no-op run), independently re-runs the gate commands, reviews the diff line by line, stages, commits, pushes, opens the PR, watches CI, and posts the audit as a PR comment. The user merges (or Claude merges once told to). Dependabot PRs get the same treatment (audited, CI checked, merged) rather than auto-merge.
 
 **Branch protection on `main`:** PR required (0 approvals needed — solo repo, GitHub won't self-approve), status checks `ci`/`gitleaks`/`pip-audit` required and must be up to date with base, `enforce_admins` on, no force-push, no deletion.
 
-**Next action:** M5.2: Next.js dashboard (hit ratios, savings, bust timeline with diffs) reading the M5.1 admin API; G5 also needs `pnpm -C dashboard build && pnpm -C dashboard test` and the dashboard behind the admin token, with no bodies rendered in `hash`/`off` log mode. Before M5.3/M5.4, re-verify the OpenAI Responses and Gemini facts in API.md. Phase 6 owns streamed-response writes to the semantic cache and re-measuring the ADR-020 threshold. The local Codex config names a model (`gpt-6.2-sol`) the account cannot use; fix it before the next Codex run. To close G1: set the `PCG_ANTHROPIC_API_KEY` repo secret and run `integration.yml`.
+**Next action:** M5.3: openai-responses adapter. Re-verify the OpenAI Responses facts in API.md first (caching usage fields, streaming events). After the `Dashboard` workflow has run on `main`, add `dashboard` to the required status checks. G5 needs `pytest -m admin` and `pnpm -C dashboard build && pnpm -C dashboard test`. Hardening for later: a nonce-based CSP for the dashboard. Phase 6 owns streamed-response writes to the semantic cache and re-measuring the ADR-020 threshold. The local Codex config names a model (`gpt-6.2-sol`) the account cannot use; fix it before the next Codex run. To close G1: set the `PCG_ANTHROPIC_API_KEY` repo secret and run `integration.yml`.
 
 **Blockers / pending decisions:**
 - Repo secrets for `integration.yml` (`PCG_ANTHROPIC_API_KEY`, `PCG_VECTOR_URL`, `PCG_VECTOR_API_KEY`) not yet set in GitHub; that workflow will fail if manually triggered until they are.

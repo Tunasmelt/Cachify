@@ -153,6 +153,7 @@ def list_busts(
             requests.c.session_id,
             requests.c.model,
             requests.c.upstream,
+            requests.c.log_mode,
         )
         .join(requests, requests.c.id == bust_events.c.request_id)
         .order_by(bust_events.c.created_at.desc(), bust_events.c.id.desc())

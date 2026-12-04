@@ -54,7 +54,8 @@ Cachify has two components behind one proxy:
 | `pcg serve`, `pcg report`, `pcg busts` CLI | Working |
 | Semantic response cache (opt-in) with JSON and SSE replay, expiry, invalidation | Working |
 | Admin API: request records, busts, metrics, cache invalidation | Working |
-| Dashboard, OpenAI Responses and Gemini adapters | Planned (Phase 5) |
+| Dashboard: hit ratios, savings, bust timeline with diffs, request detail | Working |
+| OpenAI Responses and Gemini adapters | Planned (Phase 5) |
 
 ## Quick start
 
@@ -167,6 +168,20 @@ curl -H "authorization: Bearer $PCG_ADMIN_TOKEN" localhost:8080/pcg/requests/<x-
 curl -H "authorization: Bearer $PCG_ADMIN_TOKEN" 'localhost:8080/pcg/metrics?since=24h&input_usd_per_mtok=3&cache_read_usd_per_mtok=0.3&output_usd_per_mtok=15'
 ```
 
+### Dashboard
+
+`dashboard/` is a Next.js app over the admin API: hit ratios and savings, a bust timeline with
+diffs, and every request down to its segment hashes. It needs Node 20.9+ and pnpm.
+
+```sh
+pnpm -C dashboard install
+PCG_GATEWAY_URL=http://127.0.0.1:8080 pnpm -C dashboard dev    # http://127.0.0.1:3000
+```
+
+Sign in with `PCG_ADMIN_TOKEN`. The dashboard checks it against the gateway and keeps it in an
+httpOnly cookie; it calls the gateway only from its server. In production (`pnpm build && pnpm
+start`) the cookie is `secure`, so serve it over https.
+
 Token usage is normalized across providers: `input_tokens` always means **uncached** input
 ([ADR-016](docs/DECISIONS.md)). Cache fields the provider does not report are stored as `NULL`
 (unknown), not zero.
@@ -191,7 +206,7 @@ admin token) are reserved for later phases. The full table is in
 ## Roadmap
 
 Delivery is one milestone per branch and pull request, with a written gate review at the end of each
-phase (`reviews/`). 22 of 29 milestones are done.
+phase (`reviews/`). 23 of 29 milestones are done.
 
 | Phase | Scope | Status |
 |---|---|---|
@@ -200,7 +215,7 @@ phase (`reviews/`). 22 of 29 milestones are done.
 | 2 | Segmentation, lineage, first-divergence diff, openai-chat adapter | Done (gate: conditional; diff excerpt since delivered in M3.2) |
 | 3 | Classification of every request (HEALTHY / BUST / TTL_EXPIRED / ...), diagnosis rules, CLI | Done (gate: pass) |
 | 4 | Semantic response cache (embeddings, vector store, SSE replay, expiry) | Done (gate: pass) |
-| 5 | Admin API, dashboard, OpenAI Responses and Gemini adapters | In progress (M5.1 admin API done) |
+| 5 | Admin API, dashboard, OpenAI Responses and Gemini adapters | In progress (M5.1 admin API, M5.2 dashboard done) |
 | 6 | Bust-trace corpus, latency benchmark, Docker and deploy | Planned |
 
 ## Development
@@ -221,6 +236,9 @@ are marked `integration` and are skipped unless run with `--anthropic-live` (the
 ```sh
 uv run pytest -m integration --anthropic-live
 ```
+
+Dashboard checks: `pnpm -C dashboard typecheck`, `pnpm -C dashboard test` and `pnpm -C dashboard
+build` (the `Dashboard` workflow runs them, plus `pnpm audit`, on pull requests that touch it).
 
 CI (`ci`, `gitleaks`, `pip-audit`) is required on every pull request. Secret scanning also runs in
 pre-commit (`uv run pre-commit install`).
