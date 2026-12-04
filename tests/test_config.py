@@ -43,7 +43,7 @@ def test_defaults_load_without_environment() -> None:
     assert settings.vector_url is None
     assert settings.vector_api_key is None
     assert settings.embed_model == "BAAI/bge-small-en-v1.5"
-    assert settings.sim_threshold == 0.85
+    assert settings.sim_threshold == 0.93
     assert settings.cache_ttl_s == 3600
     assert settings.provider_cache_ttl_s == 300
     assert settings.log_mode == "hash"

@@ -44,7 +44,12 @@ class Settings(BaseSettings):
     vector_api_key: SecretStr | None = None
     embed_model: str = "BAAI/bge-small-en-v1.5"
     embed_cache_dir: str | None = None  # where the pinned model is downloaded (ADR-008)
-    sim_threshold: float = Field(default=0.85, ge=0, le=1)
+    sim_threshold: float = Field(default=0.93, ge=0, le=1)  # calibrated, ADR-020
+    # Per-route overrides, by upstream name (REQ-SC-03): {"name": 0.9}
+    sim_thresholds: Annotated[dict[str, float], NoDecode] = Field(default_factory=dict)
+    # Requests above this temperature skip the semantic cache unless the client opts in
+    # (REQ-SC-04). Unset temperature counts as the provider default, 1.0.
+    semantic_max_temperature: float = Field(default=1.0, ge=0)
     cache_ttl_s: int = Field(default=3600, gt=0)
     provider_cache_ttl_s: int = Field(default=300, gt=0)
     autoprefix_cache_ttl_max_s: int = Field(default=86400, gt=0)
@@ -63,6 +68,16 @@ class Settings(BaseSettings):
                 raise ValueError("upstreams must be a valid JSON object") from error
         return value
 
+    @field_validator("sim_thresholds", mode="before")
+    @classmethod
+    def parse_sim_thresholds(cls, value: object) -> object:
+        if isinstance(value, str):
+            try:
+                return json.loads(value)
+            except json.JSONDecodeError as error:
+                raise ValueError("sim_thresholds must be a valid JSON object") from error
+        return value
+
     @field_validator("tenant_hash_salt")
     @classmethod
     def validate_tenant_hash_salt(cls, value: SecretStr | None) -> SecretStr | None:
@@ -74,6 +89,15 @@ class Settings(BaseSettings):
     def require_vector_url(self) -> "Settings":
         if self.vector_backend != "memory" and not self.vector_url:
             raise ValueError(f"vector_url is required for {self.vector_backend} backend")
+        return self
+
+    @model_validator(mode="after")
+    def validate_sim_thresholds(self) -> "Settings":
+        for name, threshold in self.sim_thresholds.items():
+            if name not in self.upstreams:
+                raise ValueError(f"sim_thresholds names unknown upstream {name!r}")
+            if not 0 <= threshold <= 1:
+                raise ValueError(f"sim_thresholds[{name!r}] must be between 0 and 1")
         return self
 
 

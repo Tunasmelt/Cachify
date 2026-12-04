@@ -122,3 +122,9 @@ Format: ID, date, status (Proposed | Accepted | Superseded by X), context, decis
 - Context: Embedding only the final user turn lets the same short question ("and in French?") match across conversations where it means different things. Embedding many turns dilutes the similarity signal.
 - Decision: Embed only the final user turn. Add a hash of every earlier turn (their `canon_hash` values in order) to the exact-match scope next to the ADR-005 fingerprint, so a hit needs the same tenant, model, system, tools and conversation history, plus a similar final question.
 - Consequences: Hits only within the same conversation prefix (typically a repeated first question, or retried and regenerated turns), never across different histories. Fewer hits, no out-of-context answers. Implemented with fingerprinting in M4.3.
+
+## ADR-020: Default similarity threshold 0.93, calibrated on the chosen model
+- Date: 2026-12-04 · Status: Accepted (changes the `PCG_SIM_THRESHOLD` default from 0.85)
+- Context: The 0.85 default predates the model choice (ADR-008). Measured with `BAAI/bge-small-en-v1.5`, paraphrases score 0.937 to 0.971, but same-shape questions with a different answer score up to 0.915 ("Translate 'good morning' to French" vs "... to Spanish"; "capital of France" vs "capital of Germany" is 0.795). At 0.85 the gateway would serve the French answer to the Spanish question.
+- Decision: Default 0.93. It separates every measured paraphrase from every measured near miss. Per-route overrides stay available (`PCG_SIM_THRESHOLDS`). The calibration is kept as a live test (`test_default_threshold_separates_paraphrases_from_near_misses`, run with `--embed-live`).
+- Consequences: Fewer hits than 0.85, and the margin is thin (0.915 against 0.937), so short templated prompts that differ in one word remain the main risk. The sample is small; the Phase 6 corpus should re-measure this on real traffic. Any model change must re-run the calibration.
