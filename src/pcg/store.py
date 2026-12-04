@@ -154,7 +154,9 @@ class RequestStore:
         self.db_url = db_url
         self.engine: Engine = create_engine(db_url, connect_args=connect_args)
 
-    def migrate(self) -> None:
+    def migrate(self, *, quiet: bool = False) -> None:
+        """Upgrade to head. ``quiet`` leaves logging configuration alone (no Alembic INFO lines),
+        for throwaway databases such as a fixture replay."""
         from alembic import command
         from alembic.config import Config
 
@@ -162,6 +164,7 @@ class RequestStore:
         config = Config(str(root / "alembic.ini"))
         config.set_main_option("script_location", str(root / "migrations"))
         config.set_main_option("sqlalchemy.url", self.db_url.replace("%", "%%"))
+        config.attributes["skip_logging_config"] = quiet
         command.upgrade(config, "head")
 
     def insert(

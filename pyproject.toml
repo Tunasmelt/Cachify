@@ -15,6 +15,9 @@ dependencies = [
     "uvicorn",
 ]
 
+[project.scripts]
+pcg = "pcg.cli:main"
+
 [dependency-groups]
 dev = [
     "mypy",

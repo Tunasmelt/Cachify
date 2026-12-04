@@ -11,9 +11,10 @@ Cachify (package name `pcg`, "Prompt Cache Gateway") sits between your agents an
 You change one base URL; requests pass through unchanged while Cachify records what was sent and
 how the provider's cache responded.
 
-> **Status: early development (Phase 2 of 6 complete).** The proxy, request recording, lineage and
-> divergence detection work today. The classifier, CLI, semantic cache and dashboard are not built
-> yet. See [Roadmap](#roadmap). Not ready for production use.
+> **Status: early development (Phase 3 of 6 built, gate review pending).** The proxy, request
+> recording, lineage, divergence detection, classification, bust diagnosis and the `pcg` CLI work
+> today. The semantic cache and dashboard are not built yet. See [Roadmap](#roadmap). Not ready
+> for production use.
 
 ## Why
 
@@ -49,7 +50,8 @@ Cachify has two components behind one proxy:
 | Lineage: link a request to its predecessor by session header or longest-prefix inference | Working |
 | First-divergence index and kind (`append`, `truncated`, `serialization`, `content`) | Working |
 | Classification of each request (HEALTHY, COLD_START, TTL_EXPIRED, BELOW_MIN_LENGTH, BUST, UNEXPLAINED, NOT_REPORTED) | Working |
-| Bust diagnosis (why it busted), `pcg report` / `pcg busts` CLI, readable diff excerpts | Planned (Phase 3) |
+| Bust diagnosis (why it busted) and readable diff excerpts (`full` log mode only) | Working |
+| `pcg serve`, `pcg report`, `pcg busts` CLI | Working |
 | Semantic cache with replay (JSON and SSE) | Planned (Phase 4) |
 | Admin API, dashboard, OpenAI Responses and Gemini adapters | Planned (Phase 5) |
 
@@ -74,10 +76,10 @@ export PCG_DEFAULT_UPSTREAM=anthropic
 export PCG_TENANT_HASH_SALT="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
 ```
 
-Start the gateway. There is no `pcg serve` command yet, so for now it is launched through uvicorn:
+Start the gateway (binds to `127.0.0.1:8080` by default; `--host` and `--port` change that):
 
 ```sh
-uv run python -c "import uvicorn; from pcg.config import get_settings; from pcg.gateway import create_app; uvicorn.run(create_app(get_settings()), host='127.0.0.1', port=8080)"
+uv run pcg serve
 ```
 
 Point your client at it by changing only the base URL. Your own provider key is forwarded upstream
@@ -122,6 +124,24 @@ startup. Only **hashes and metadata** are stored, never prompt text or API keys:
   whether it carries a cache breakpoint.
 - Each `requests` row also carries a `classification` (see above), `NULL` if the upstream call failed.
 
+### Reading the results
+
+The CLI opens the database read-only and never migrates it.
+
+```sh
+uv run pcg report                      # per-session hit ratio, busts, tokens lost, UNEXPLAINED rate
+uv run pcg report --session my-agent --since 1h --usd-per-mtok 2.7
+uv run pcg busts --since 24h           # recent busts: diagnosis, segment, tokens lost, excerpt
+uv run pcg report --fixture tests/traces/basic.jsonl   # replay a JSONL trace, check expectations
+```
+
+Every command takes `--json`. `--usd-per-mtok` is the price difference between uncached and cached
+input per million tokens; there is no built-in price table. Diagnoses are `MODEL_CHANGE`,
+`SERIALIZATION`, `TOOL_REORDER`, `VOLATILE_VALUE` (timestamp or UUID), `VOLATILE_PREFIX` (the same
+segment changes request after request), `HISTORY_REWRITE` and `PREFIX_EDIT`. Excerpts exist only in
+`full` log mode and are hidden once they pass `PCG_BODY_RETENTION_H`. The trace format is described
+in `src/pcg/replay.py`.
+
 Token usage is normalized across providers: `input_tokens` always means **uncached** input
 ([ADR-016](docs/DECISIONS.md)). Cache fields the provider does not report are stored as `NULL`
 (unknown), not zero.
@@ -146,14 +166,14 @@ admin token) are reserved for later phases. The full table is in
 ## Roadmap
 
 Delivery is one milestone per branch and pull request, with a written gate review at the end of each
-phase (`reviews/`). 13 of 28 milestones are done.
+phase (`reviews/`). 15 of 28 milestones are done.
 
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Bootstrap: repo skeleton, config loader, CI | Done |
 | 1 | Passthrough proxy: Anthropic, streaming, request records, fail-open | Done (gate: conditional, live check pending) |
-| 2 | Segmentation, lineage, first-divergence diff, openai-chat adapter | Done (gate: conditional, readable diff excerpt deferred) |
-| 3 | Classification of every request (HEALTHY / BUST / TTL_EXPIRED / ...), diagnosis rules, CLI | In progress (classifier done) |
+| 2 | Segmentation, lineage, first-divergence diff, openai-chat adapter | Done (gate: conditional; diff excerpt since delivered in M3.2) |
+| 3 | Classification of every request (HEALTHY / BUST / TTL_EXPIRED / ...), diagnosis rules, CLI | Built (gate review pending) |
 | 4 | Semantic response cache (embeddings, vector store, SSE replay, expiry) | Planned |
 | 5 | Admin API, dashboard, OpenAI Responses and Gemini adapters | Planned |
 | 6 | Bust-trace corpus, latency benchmark, Docker and deploy | Planned |

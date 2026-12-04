@@ -82,7 +82,7 @@ Milestones
 
 Gate G3
 - Commands: standard + `pytest -m classify` + `pcg report --fixture tests/traces/basic.jsonl`
-- Tests: each class and each diagnosis has at least one fixture trace, covering EXPLICIT_BREAKPOINT, AUTO_PREFIX and NONE cache modes; UNEXPLAINED rate on the fixture corpus is 0.
+- Tests: each class and each diagnosis has at least one fixture trace, covering EXPLICIT_BREAKPOINT, AUTO_PREFIX and NONE cache modes; UNEXPLAINED rate on the fixture corpus is 0. (`tests/traces/basic.jsonl` covers every class but UNEXPLAINED, whose fixture is `tests/traces/unexplained.jsonl`, so the corpus rate stays 0.)
 - Covers: REQ-BD-06, 07, 08, REQ-OBS-02 (partial)
 - Security: CLI reads DB read-only.
 
