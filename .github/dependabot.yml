@@ -12,3 +12,7 @@ updates:
     directory: "/dashboard"
     schedule:
       interval: "weekly"
+    ignore:
+      # ADR-025: TypeScript stays on 6.x; Next's build-time type check uses the TS JS API.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
