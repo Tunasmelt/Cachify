@@ -72,7 +72,7 @@ def aligned_prefix_tokens(
     predecessor_segments: int,
     minimum: int,
 ) -> int | None:
-    """Tokens of this request that line up with the predecessor's segments (ADR-033).
+    """Tokens of this request that line up with the predecessor's segments (ADR-034).
 
     The bust's edits are counted as shared: had they not happened, an AUTO_PREFIX cache could
     have served everything up to the predecessor's length. Segments carry bytes, not tokens, so

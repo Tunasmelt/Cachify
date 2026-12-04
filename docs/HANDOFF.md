@@ -7,7 +7,7 @@ updated: 2026-12-04
 
 # Handoff
 
-**Current phase:** Phase 6 in progress. M6.1 (bust-trace corpus, ADR-029), M6.2 (latency benchmark, worst p95 11 to 12 ms, ADR-030) M6.3 (Docker image, compose with Postgres, `release.yml` to GHCR, ADR-031) M6.4 (savings write-up, `docs/SAVINGS.md`, ADR-032) and M6.5 (AUTO_PREFIX bust tokens lost from the prefix lining up with the predecessor, ADR-033) are done. Phase 5 closed with G5 **pass** (`reviews/phase-5-gate.md`); gate reviews G0 to G5 are in `reviews/` (G1 conditional, live check pending).
+**Current phase:** Phase 6 in progress. M6.1 (bust-trace corpus, ADR-029), M6.2 (latency benchmark, worst p95 11 to 12 ms, ADR-030) M6.3 (Docker image, compose with Postgres, `release.yml` to GHCR, ADR-031) M6.4 (savings write-up, `docs/SAVINGS.md`, ADR-032) and M6.5 (AUTO_PREFIX bust tokens lost from the prefix lining up with the predecessor, ADR-034) are done. Phase 5 closed with G5 **pass** (`reviews/phase-5-gate.md`); gate reviews G0 to G5 are in `reviews/` (G1 conditional, live check pending).
 
 **Orchestration workflow:** Codex CLI (`codex exec`, medium reasoning) implements one milestone at a time on its own branch, with an explicit "implementation only" instruction — it does not run `git add`/`commit`/`push`, does not open the PR, and does not self-audit or declare a milestone done. Claude reads Codex's full transcript (not just its summary, which has previously claimed success on a no-op run), independently re-runs the gate commands, reviews the diff line by line, stages, commits, pushes, opens the PR, watches CI, and posts the audit as a PR comment. The user merges (or Claude merges once told to). Dependabot PRs get the same treatment (audited, CI checked, merged) rather than auto-merge.
 

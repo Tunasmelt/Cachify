@@ -95,7 +95,7 @@ Inputs: divergence index, breakpoint positions, time since predecessor, usage nu
 | BUST | Divergence before a breakpoint within TTL, cache_read = 0 or reduced. |
 | UNEXPLAINED | None of the above match. |
 
-Diagnosis for BUST (REQ-BD-07, M3.2, `pcg/diagnose.py`) runs at insert time behind the fail-open guard, only for BUST. It is stored in `requests.diagnosis` and as one `bust_events` row (segment index, diagnosis, excerpt, `est_tokens_lost` = predecessor's cached tokens minus this read, clamped at 0; for AUTO_PREFIX, the larger of that and the tokens of this request lining up with the predecessor's segments, prorated by bytes and 0 under the caching minimum, minus this read, ADR-033). Rules, first match wins:
+Diagnosis for BUST (REQ-BD-07, M3.2, `pcg/diagnose.py`) runs at insert time behind the fail-open guard, only for BUST. It is stored in `requests.diagnosis` and as one `bust_events` row (segment index, diagnosis, excerpt, `est_tokens_lost` = predecessor's cached tokens minus this read, clamped at 0; for AUTO_PREFIX, the larger of that and the tokens of this request lining up with the predecessor's segments, prorated by bytes and 0 under the caching minimum, minus this read, ADR-034). Rules, first match wins:
 
 | Diagnosis | Rule |
 |---|---|

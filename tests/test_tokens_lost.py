@@ -1,4 +1,4 @@
-"""A bust's estimated tokens lost (ADR-033).
+"""A bust's estimated tokens lost (ADR-034).
 
 AUTO_PREFIX providers report only reads, so a cache that never warmed reads 0 on both sides
 and the measured drop (predecessor read minus this read) is 0. The estimate is the part of

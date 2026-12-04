@@ -85,7 +85,7 @@ with many exact repeats (retries, a dashboard's fixed prompts, popular questions
    before the divergence would not do either: the reordered tools are the first segment. A bust
    now counts the part of the request that lines up with its predecessor, edited segments
    included, prorated from bytes to tokens, minus this read, and keeps the old figure where larger
-   (ADR-033). Applied to the recorded per-call counts (not a rerun), that is roughly 275,000
+   (ADR-034). Applied to the recorded per-call counts (not a rerun), that is roughly 275,000
    tokens across the naive runs, a best case since Gemini's implicit cache is best effort.
 3. **Open: Gemini tool reorders are not diagnosed as `TOOL_REORDER`.** The Gemini adapter makes one
    segment per `tools` entry, and most clients send one entry holding every declaration, so a

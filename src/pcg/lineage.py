@@ -113,7 +113,7 @@ def build_bust_event(
     lost = None if cached_before is None or read is None else max(cached_before - read, 0)
     if config.profile.cache_mode is CacheMode.AUTO_PREFIX and read is not None:
         # A cache that never warmed reads 0 on both sides; estimate what it could have served
-        # instead, and keep the measured drop where it is larger (ADR-033).
+        # instead, and keep the measured drop where it is larger (ADR-034).
         servable = guard(
             "tokens_lost",
             aligned_prefix_tokens,
