@@ -11,7 +11,7 @@ Cachify (package name `pcg`, "Prompt Cache Gateway") sits between your agents an
 You change one base URL; requests pass through unchanged while Cachify records what was sent and
 how the provider's cache responded.
 
-> **Status: early development (Phase 3 of 6 built, gate review pending).** The proxy, request
+> **Status: early development (Phase 3 of 6 complete).** The proxy, request
 > recording, lineage, divergence detection, classification, bust diagnosis and the `pcg` CLI work
 > today. The semantic cache and dashboard are not built yet. See [Roadmap](#roadmap). Not ready
 > for production use.
@@ -173,7 +173,7 @@ phase (`reviews/`). 15 of 28 milestones are done.
 | 0 | Bootstrap: repo skeleton, config loader, CI | Done |
 | 1 | Passthrough proxy: Anthropic, streaming, request records, fail-open | Done (gate: conditional, live check pending) |
 | 2 | Segmentation, lineage, first-divergence diff, openai-chat adapter | Done (gate: conditional; diff excerpt since delivered in M3.2) |
-| 3 | Classification of every request (HEALTHY / BUST / TTL_EXPIRED / ...), diagnosis rules, CLI | Built (gate review pending) |
+| 3 | Classification of every request (HEALTHY / BUST / TTL_EXPIRED / ...), diagnosis rules, CLI | Done (gate: pass) |
 | 4 | Semantic response cache (embeddings, vector store, SSE replay, expiry) | Planned |
 | 5 | Admin API, dashboard, OpenAI Responses and Gemini adapters | Planned |
 | 6 | Bust-trace corpus, latency benchmark, Docker and deploy | Planned |
