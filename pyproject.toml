@@ -8,6 +8,7 @@ requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.0",
     "fastapi",
+    "fastembed>=0.9.1",
     "httpx",
     "pydantic",
     "pydantic-settings",
@@ -57,4 +58,5 @@ markers = [
     "admin: admin API tests",
     "corpus: trace corpus tests",
     "integration: tests requiring live external services",
+    "embed_live: tests that download and run the real embedding model",
 ]
