@@ -9,6 +9,8 @@ Deliberate approximations, each revisited in M3.2 if the diagnosis rules need mo
 - Without per-segment token counts, AUTO_PREFIX estimates the prefix before a divergence from
   segment byte length (``BYTES_PER_TOKEN``).
 - A divergence that explains a miss wins over elapsed time: ``BUST`` before ``TTL_EXPIRED``.
+- A model change (possible only inside an ``x-pcg-session``, since inferred lineage is same-model)
+  invalidates the whole cache, so it counts as a change at segment 0 in both modes.
 - OpenAI-style lifetime is only a lower bound (ADR-017), so AUTO_PREFIX needs a gap beyond the
   configured upper bound before it says ``TTL_EXPIRED``.
 """
@@ -40,6 +42,7 @@ class ClassifyConfig:
     profile: CacheProfile
     ttl_s: int  # EXPLICIT_BREAKPOINT: assumed provider cache TTL (PCG_PROVIDER_CACHE_TTL_S)
     ttl_max_s: int  # AUTO_PREFIX: gap beyond which an entry is surely gone (ADR-017)
+    body_retention_h: int = 24  # expiry of stored diff excerpts (PCG_BODY_RETENTION_H, ADR-018)
 
 
 _CHANGED = frozenset({DivergenceKind.SERIALIZATION, DivergenceKind.CONTENT})
@@ -54,7 +57,8 @@ def _gap_s(record: RequestRecord, predecessor: PredecessorSummary) -> float:
     return (started - before).total_seconds()
 
 
-def _predecessor_cached(predecessor: PredecessorSummary, mode: CacheMode) -> int | None:
+def predecessor_cached(predecessor: PredecessorSummary, mode: CacheMode) -> int | None:
+    """Tokens the predecessor had cached: read + write for EXPLICIT_BREAKPOINT, read otherwise."""
     if mode is CacheMode.EXPLICIT_BREAKPOINT:
         if predecessor.cache_read_tokens is None and predecessor.cache_write_tokens is None:
             return None
@@ -87,8 +91,9 @@ def classify(
     if predecessor is None:
         return CacheClass.COLD_START
 
-    changed = divergence is not None and divergence.kind in _CHANGED
-    cached_before = _predecessor_cached(predecessor, profile.cache_mode)
+    model_changed = predecessor.model is not None and predecessor.model != record.model
+    changed = model_changed or (divergence is not None and divergence.kind in _CHANGED)
+    cached_before = predecessor_cached(predecessor, profile.cache_mode)
     reduced = cached_before is not None and read < cached_before
     gap = _gap_s(record, predecessor)
     minimum = profile.min_cacheable_tokens(record.model)
@@ -100,7 +105,7 @@ def classify(
     if profile.cache_mode is CacheMode.EXPLICIT_BREAKPOINT:
         breakpoints = [row.idx for row in segment_rows if row.has_breakpoint]
         last_breakpoint = max(breakpoints) if breakpoints else None
-        broken = (
+        broken = model_changed or (
             changed
             and divergence is not None
             and divergence.index is not None
@@ -122,6 +127,8 @@ def classify(
         return CacheClass.BUST if changed and reduced else CacheClass.HEALTHY
     if below_min:
         return CacheClass.BELOW_MIN_LENGTH
+    if model_changed:
+        return CacheClass.BUST
     if changed and divergence is not None and divergence.index is not None:
         prefix_bytes = sum(row.byte_len for row in segment_rows if row.idx < divergence.index)
         if prefix_bytes // BYTES_PER_TOKEN < minimum:
@@ -146,4 +153,11 @@ def resolve_classification(
     return classify(record, predecessor, divergence, segment_rows, config)
 
 
-__all__ = ["BYTES_PER_TOKEN", "CacheClass", "ClassifyConfig", "classify", "resolve_classification"]
+__all__ = [
+    "BYTES_PER_TOKEN",
+    "CacheClass",
+    "ClassifyConfig",
+    "classify",
+    "predecessor_cached",
+    "resolve_classification",
+]

@@ -45,6 +45,7 @@ requests = Table(
     Column("divergence_index", Integer, nullable=True),
     Column("divergence_kind", Text, nullable=True),
     Column("classification", Text, nullable=True),
+    Column("diagnosis", Text, nullable=True),
     Index("ix_requests_tenant_hash_created_at", "tenant_hash", "created_at"),
     Index("ix_requests_tenant_hash_session_id", "tenant_hash", "session_id", "created_at"),
 )
@@ -60,6 +61,20 @@ segments = Table(
     Column("byte_len", Integer, nullable=False),
     Column("has_breakpoint", Boolean, nullable=False),
     PrimaryKeyConstraint("request_id", "idx"),
+)
+bust_events = Table(
+    "bust_events",
+    metadata,
+    Column("id", Text, primary_key=True),
+    Column("request_id", Text, nullable=False),
+    Column("created_at", Text, nullable=False),
+    Column("segment_idx", Integer, nullable=True),
+    Column("diagnosis", Text, nullable=False),
+    Column("diff_excerpt", Text, nullable=True),
+    Column("est_tokens_lost", Integer, nullable=True),
+    Column("expires_at", Text, nullable=True),
+    Index("ix_bust_events_request_id", "request_id"),
+    Index("ix_bust_events_created_at", "created_at"),
 )
 
 
@@ -88,6 +103,7 @@ class RequestRecord:
     divergence_index: int | None = None
     divergence_kind: str | None = None
     classification: str | None = None
+    diagnosis: str | None = None
 
 
 @dataclass(frozen=True)
@@ -96,6 +112,28 @@ class PredecessorSummary:
     cache_read_tokens: int | None
     cache_write_tokens: int | None
     latency_ms: float = 0.0
+    model: str | None = None
+    divergence_index: int | None = None
+    divergence_kind: str | None = None
+
+
+@dataclass(frozen=True)
+class SegmentInfo:
+    idx: int
+    kind: str
+    canon_hash: str
+
+
+@dataclass(frozen=True)
+class BustEvent:
+    id: str
+    request_id: str
+    created_at: str
+    segment_idx: int | None
+    diagnosis: str
+    diff_excerpt: str | None
+    est_tokens_lost: int | None
+    expires_at: str | None
 
 
 @dataclass(frozen=True)
@@ -126,11 +164,19 @@ class RequestStore:
         config.set_main_option("sqlalchemy.url", self.db_url.replace("%", "%%"))
         command.upgrade(config, "head")
 
-    def insert(self, record: RequestRecord, segment_rows: Sequence[SegmentRow] = ()) -> None:
+    def insert(
+        self,
+        record: RequestRecord,
+        segment_rows: Sequence[SegmentRow] = (),
+        bust_event: BustEvent | None = None,
+    ) -> None:
+        """Write the request, its segments and its bust event (if any) in one transaction."""
         with self.engine.begin() as connection:
             connection.execute(requests.insert().values(**asdict(record)))
             if segment_rows:
                 connection.execute(segments.insert(), [asdict(row) for row in segment_rows])
+            if bust_event is not None:
+                connection.execute(bust_events.insert().values(**asdict(bust_event)))
 
     def latest_in_session(self, tenant_hash: str, session_id: str) -> str | None:
         query = (
@@ -180,16 +226,40 @@ class RequestStore:
         with self.engine.connect() as connection:
             return [(raw, canon) for raw, canon in connection.execute(query)]
 
+    def segment_infos(self, request_id: str) -> list[SegmentInfo]:
+        """Ordered (idx, kind, canon_hash) of one request's segments."""
+        query = (
+            select(segments.c.idx, segments.c.kind, segments.c.canon_hash)
+            .where(segments.c.request_id == request_id)
+            .order_by(segments.c.idx)
+        )
+        with self.engine.connect() as connection:
+            return [SegmentInfo(idx, kind, canon) for idx, kind, canon in connection.execute(query)]
+
     def predecessor_summary(self, request_id: str) -> PredecessorSummary | None:
         query = select(
             requests.c.created_at,
             requests.c.cache_read_tokens,
             requests.c.cache_write_tokens,
             requests.c.latency_ms,
+            requests.c.model,
+            requests.c.divergence_index,
+            requests.c.divergence_kind,
         ).where(requests.c.id == request_id)
         with self.engine.connect() as connection:
             row = connection.execute(query).first()
-        return PredecessorSummary(row[0], row[1], row[2], row[3]) if row is not None else None
+        if row is None:
+            return None
+        return PredecessorSummary(row[0], row[1], row[2], row[3], row[4], row[5], row[6])
+
+    def bust_events_for(self, request_id: str) -> list[BustEvent]:
+        query = (
+            select(bust_events)
+            .where(bust_events.c.request_id == request_id)
+            .order_by(bust_events.c.created_at)
+        )
+        with self.engine.connect() as connection:
+            return [BustEvent(**row._asdict()) for row in connection.execute(query)]
 
     def count(self) -> int:
         with self.engine.connect() as connection:
@@ -200,10 +270,13 @@ class RequestStore:
 
 
 __all__ = [
+    "BustEvent",
     "PredecessorSummary",
     "RequestRecord",
     "RequestStore",
+    "SegmentInfo",
     "SegmentRow",
+    "bust_events",
     "metadata",
     "requests",
     "segments",

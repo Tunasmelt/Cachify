@@ -12,9 +12,16 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pcg.adapters.types import CanonicalRequest, Usage
 from pcg.classify import ClassifyConfig
 from pcg.config import Settings, WireFormat
+from pcg.excerpt import SegmentTextCache
 from pcg.failopen import aguard, analysis_errors, guard
 from pcg.lineage import insert_with_lineage
-from pcg.records import build_record, build_segment_rows, tenant_hash_for
+from pcg.records import (
+    build_record,
+    build_segment_rows,
+    segment_texts,
+    tenant_hash_for,
+    volatile_segments,
+)
 from pcg.store import RequestRecord, RequestStore, SegmentRow
 from pcg.stream_tee import StreamSummary, StreamTee
 from pcg.upstreams import UnknownUpstreamError, resolve_upstream
@@ -44,6 +51,7 @@ def _stream_state(tee: StreamTee) -> tuple[bool, bool]:
 
 
 _NO_ROWS: tuple[SegmentRow, ...] = ()
+_NO_VOLATILE: frozenset[int] = frozenset()
 
 
 async def _insert_record(
@@ -53,6 +61,9 @@ async def _insert_record(
     window_requests: int,
     window_s: int,
     classify: ClassifyConfig | None,
+    volatile: frozenset[int] = _NO_VOLATILE,
+    texts: Sequence[str] | None = None,
+    text_cache: SegmentTextCache | None = None,
 ) -> None:
     await asyncio.to_thread(
         insert_with_lineage,
@@ -62,6 +73,9 @@ async def _insert_record(
         window_requests=window_requests,
         window_s=window_s,
         classify=classify,
+        volatile=volatile,
+        texts=texts,
+        text_cache=text_cache,
     )
 
 
@@ -109,6 +123,13 @@ def create_app(
 
     app = FastAPI(lifespan=lifespan)
     app.state.analysis_errors = analysis_errors
+    # ADR-018: segment text is held in memory only in full log mode, for diff excerpts.
+    text_cache: SegmentTextCache | None = (
+        guard("segment_text_cache", SegmentTextCache, default=None)
+        if settings.log_mode == "full"
+        else None
+    )
+    app.state.segment_texts = text_cache
 
     async def proxy(
         request: Request,
@@ -207,6 +228,7 @@ def create_app(
                 profile=adapter.cache_profile(),
                 ttl_s=settings.provider_cache_ttl_s,
                 ttl_max_s=settings.autoprefix_cache_ttl_max_s,
+                body_retention_h=settings.body_retention_h,
             ),
             default=None,
         )
@@ -237,6 +259,17 @@ def create_app(
                 log_mode=settings.log_mode,
             )
 
+        def analysis_inputs() -> tuple[frozenset[int], tuple[str, ...] | None]:
+            """Timestamp/UUID flags (all modes, only indexes kept) and, in full mode only, the
+            segment texts for diff excerpts."""
+            if parsed is None:
+                return _NO_VOLATILE, None
+            volatile = guard("volatile_scan", volatile_segments, parsed, default=_NO_VOLATILE)
+            texts: tuple[str, ...] | None = None
+            if text_cache is not None:
+                texts = guard("segment_text", segment_texts, parsed, default=None)
+            return volatile, texts
+
         def insert_response_record(
             body: bytes | None,
             upstream_status: int | None,
@@ -264,6 +297,7 @@ def create_app(
                 rows = guard(
                     "segment_hash", build_segment_rows, record.id, parsed, default=_NO_ROWS
                 )
+                volatile, texts = analysis_inputs()
                 guard(
                     "record_insert",
                     insert_with_lineage,
@@ -273,6 +307,9 @@ def create_app(
                     window_requests=settings.lineage_window_requests,
                     window_s=settings.lineage_window_s,
                     classify=classify_config,
+                    volatile=volatile,
+                    texts=texts,
+                    text_cache=text_cache,
                     default=None,
                 )
 
@@ -430,6 +467,7 @@ def create_app(
                                 parsed,
                                 default=_NO_ROWS,
                             )
+                            volatile, texts = analysis_inputs()
                             await aguard(
                                 "record_insert",
                                 _insert_record,
@@ -439,6 +477,9 @@ def create_app(
                                 settings.lineage_window_requests,
                                 settings.lineage_window_s,
                                 classify_config,
+                                volatile,
+                                texts,
+                                text_cache,
                                 default=None,
                             )
                     guard(
