@@ -3,7 +3,9 @@
 An explicit ``x-pcg-session`` wins and picks the latest request in that session for the
 same tenant (any model, so a model change inside a session stays diagnosable). Without
 one, the predecessor is the recent same-tenant, same-model request sharing the longest
-``raw_hash`` prefix; ties go to the most recent. Only hashes and ids are read or stored.
+``raw_hash`` prefix; ties go to the most recent. Either way, only a request that reached the
+provider and succeeded (2xx) can be a predecessor: semantic hits and failed calls are skipped
+(ADR-032). Only hashes and ids are read or stored.
 """
 
 from collections.abc import Sequence

@@ -130,7 +130,7 @@ returns `400`.
 | Request header | Effect |
 |---|---|
 | `x-pcg-upstream: <name>` | Select a registered upstream instead of the default. Unknown names are rejected. |
-| `x-pcg-session: <id>` | Explicit lineage: the predecessor is the latest request in that session. |
+| `x-pcg-session: <id>` | Explicit lineage: the predecessor is the latest successful request in that session. |
 | `x-pcg-cache: bypass` | Skip the semantic cache for this request (lookup and write). `x-pcg-semantic: bypass` does the same. |
 | `x-pcg-semantic: allow-high-temperature` | Use the semantic cache even above `PCG_SEMANTIC_MAX_TEMPERATURE`. |
 | `x-pcg-tags: a,b` | Tag the semantic cache entry this request writes, for invalidation by tag. |
@@ -238,7 +238,7 @@ phase (`reviews/`). 23 of 29 milestones are done.
 | 3 | Classification of every request (HEALTHY / BUST / TTL_EXPIRED / ...), diagnosis rules, CLI | Done (gate: pass) |
 | 4 | Semantic response cache (embeddings, vector store, SSE replay, expiry) | Done (gate: pass) |
 | 5 | Admin API, dashboard, OpenAI Responses and Gemini adapters | Done (gate: pass) |
-| 6 | Bust-trace corpus, latency benchmark, Docker and deploy | In progress (M6.1 to M6.3 done) |
+| 6 | Bust-trace corpus, latency benchmark, Docker and deploy | In progress (M6.1 to M6.4 done; G6 next) |
 
 ## Development
 
@@ -277,6 +277,7 @@ pre-commit (`uv run pre-commit install`).
 | [SECURITY.md](docs/SECURITY.md) | Threat model and per-gate checklist |
 | [HANDOFF.md](docs/HANDOFF.md) | Current state and next action |
 | [CHANGELOG.md](docs/CHANGELOG.md) | What changed, in order |
+| [SAVINGS.md](docs/SAVINGS.md) | Measured savings on live agent runs, and how to reproduce them |
 
 ## Contributing
 

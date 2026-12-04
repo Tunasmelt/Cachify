@@ -26,6 +26,7 @@ def record(
     tenant: str = "tenant-a",
     model: str = "model-x",
     session: str | None = None,
+    status: int | None = 200,
 ) -> RequestRecord:
     return RequestRecord(
         id=request_id,
@@ -37,7 +38,7 @@ def record(
         cache_mode="explicit_breakpoint",
         model=model,
         stream=0,
-        upstream_status=200,
+        upstream_status=status,
         complete=None,
         truncated=0,
         input_tokens=None,
@@ -73,9 +74,10 @@ def add(
     tenant: str = "tenant-a",
     model: str = "model-x",
     session: str | None = None,
+    status: int | None = 200,
 ) -> None:
     store.insert(
-        record(request_id, at=at, tenant=tenant, model=model, session=session),
+        record(request_id, at=at, tenant=tenant, model=model, session=session, status=status),
         rows(request_id, hashes),
     )
 
@@ -170,6 +172,18 @@ def test_session_lineage_crosses_models_and_ignores_window(store: RequestStore) 
     add(store, "old", ["a"], session="s", model="model-y", at=T0 - timedelta(days=2))
 
     assert resolve(store, record("new", session="s"), ["a"]) == ("old", "session")
+
+
+def test_failed_calls_are_never_predecessors(store: RequestStore) -> None:
+    # A retried 503 or a network error reached no cache: the retry compares with the last call
+    # that succeeded, or is a cold start (M6.4 found retries labelled UNEXPLAINED).
+    add(store, "ok", ["a"], session="s", at=T0 - timedelta(minutes=3))
+    add(store, "busy", ["a", "b"], session="s", status=503, at=T0 - timedelta(minutes=2))
+    add(store, "lost", ["a", "b"], session="s", status=None, at=T0 - timedelta(minutes=1))
+    assert resolve(store, record("retry", session="s"), ["a", "b"]) == ("ok", "session")
+    assert resolve(store, record("first", session="t"), ["a"]) is None
+    add(store, "refused", ["a", "b", "c"], status=429, at=T0 - timedelta(minutes=1))
+    assert resolve(store, record("new"), ["a", "b", "c"]) == ("ok", "inferred")
 
 
 def test_session_with_no_history_is_cold_start(store: RequestStore) -> None:

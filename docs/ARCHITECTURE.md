@@ -74,6 +74,7 @@ Uses a shared `httpx.AsyncClient` with connection pooling.
 ### 5. Lineage Tracker
 - If `x-pcg-session` present: predecessor = latest request in that session.
 - Else: among recent requests (window, OQ-3) with same tenant + model, pick the one with the longest common `raw_hash` prefix.
+- Either way, only requests that reached the provider with a 2xx answer qualify: semantic hits and failed calls (a retried 429 or 503) are skipped (ADR-032).
 
 ### 6. Diff Engine
 - Finds first index where `raw_hash` differs and classifies it (`none`, `append`, `truncated`, `serialization`, `content`). Implemented (M2.3).
