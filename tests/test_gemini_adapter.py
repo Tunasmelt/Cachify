@@ -148,7 +148,7 @@ def test_snake_case_system_instruction() -> None:
     assert [(s.kind, s.role) for s in request.segments] == [(SegmentKind.SYSTEM, "system")]
 
 
-# --- tool segments (ADR-034) -------------------------------------------------------------------
+# --- tool segments (ADR-035) -------------------------------------------------------------------
 
 DECLARATIONS_BODY = (
     b'{"tools": [ {"functionDeclarations" : [\n'

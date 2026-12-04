@@ -788,7 +788,7 @@ def declaration_shuffle() -> Scenario:
     """Function declarations are rebuilt from a dict per call and come out in another order.
 
     The client sends one ``tools`` entry holding every declaration, as most Gemini SDKs do; each
-    declaration is its own segment (ADR-034), so the move is recognized as a reorder.
+    declaration is its own segment (ADR-035), so the move is recognized as a reorder.
     """
     orders = [
         TUTOR_TOOLS,

@@ -86,7 +86,7 @@ with many exact repeats (retries, a dashboard's fixed prompts, popular questions
 3. **Fixed: Gemini tool reorders were not diagnosed as `TOOL_REORDER`.** The Gemini adapter made
    one segment per `tools` entry, and most clients send one entry holding every declaration, so a
    reorder looked like any other edit to that segment. Each function declaration is now its own
-   segment, so the reorder is diagnosed `TOOL_REORDER` (ADR-034; corpus scenario
+   segment, so the reorder is diagnosed `TOOL_REORDER` (ADR-035; corpus scenario
    `declaration_shuffle`). The figures above are from the run before this fix.
 4. **Noted: retries count as semantic lookups.** A call the provider rejected (429, 503) is
    recorded with its semantic outcome, so `/pcg/metrics` showed 32 lookups for 30 questions.

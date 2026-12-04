@@ -7,7 +7,7 @@ send header names that start with a colon, so these values only ever come from t
 The body carries ``tools``, ``systemInstruction`` and ``contents`` (roles ``user`` and
 ``model``, each with ``parts``). Caching is implicit and prefix-based on Gemini 2.5 and later.
 
-Tool segments (ADR-034, amending ADR-027): a ``tools`` entry that holds only function
+Tool segments (ADR-035, amending ADR-027): a ``tools`` entry that holds only function
 declarations gets one segment per declaration, so reordering declarations inside one entry is a
 ``TOOL_REORDER``. Any other entry (``googleSearch``, ``codeExecution``, or declarations mixed
 with other keys) stays one segment. Every segment is still a byte-exact slice of the body.
@@ -57,7 +57,7 @@ def _count(usage: Mapping[str, object], field: str, *, required: bool = False) -
 
 
 def tool_spans(text: str, tool: object, span: Span) -> list[Span]:
-    """Spans of the segments one ``tools`` entry becomes (ADR-034).
+    """Spans of the segments one ``tools`` entry becomes (ADR-035).
 
     An entry whose only key is a non-empty ``functionDeclarations`` (or snake_case) list yields
     one span per declaration; any other entry yields its own span.
