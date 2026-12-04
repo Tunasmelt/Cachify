@@ -459,6 +459,17 @@ class RequestStore:
             expired: list[str] = list(connection.scalars(query))
         return self.delete_semantic_responses(expired)
 
+    def purge_expired_excerpts(self, now: str) -> int:
+        """Clear every diff excerpt that expired at or before ``now`` (ISO-8601 UTC); the number
+        cleared. The bust event itself (hashes, diagnosis, counts) is kept (ADR-018, ADR-033)."""
+        statement = (
+            bust_events.update()
+            .where(bust_events.c.diff_excerpt.is_not(None), bust_events.c.expires_at <= now)
+            .values(diff_excerpt=None)
+        )
+        with self.write_lock, self.engine.begin() as connection:
+            return connection.execute(statement).rowcount or 0
+
     def count(self) -> int:
         with self.engine.connect() as connection:
             return int(connection.scalar(select(func.count()).select_from(requests)) or 0)

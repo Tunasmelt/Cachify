@@ -6,6 +6,7 @@ import re
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from functools import partial
 from time import perf_counter
 from urllib.parse import urlencode
@@ -15,6 +16,7 @@ import httpx
 from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
+from pcg import redact
 from pcg.adapters.gemini import ALT_HEADER, MODEL_HEADER, STREAM_HEADER
 from pcg.adapters.types import CanonicalRequest, Usage
 from pcg.admin import install_admin, parse_tags
@@ -234,6 +236,43 @@ async def _cleanup_loop(cache: SemanticCache, interval_s: float) -> None:
         await asyncio.sleep(interval_s)
 
 
+def purge_expired_content(
+    store: RequestStore, semantic_on: bool, now: datetime | None = None
+) -> tuple[int, int]:
+    """The retention job (ADR-033): (excerpts cleared, bodies deleted) that expired by ``now``.
+
+    Diff excerpts always. Stored semantic bodies only when the semantic cache is off: when it
+    is on, its own cleanup removes bodies and vectors together. Text never outlives its expiry
+    because a feature was switched off (G-5).
+    """
+    stamp = (now or datetime.now(UTC)).isoformat()
+    excerpts = store.purge_expired_excerpts(stamp)
+    bodies = 0 if semantic_on else store.purge_expired_semantic(stamp)
+    return excerpts, bodies
+
+
+async def _retention_loop(store: RequestStore, semantic_on: bool, interval_s: float) -> None:
+    """Run the retention job at startup and then every ``interval_s``; fail-open."""
+    while True:
+        purged = await aguard(
+            "retention",
+            asyncio.to_thread,
+            purge_expired_content,
+            store,
+            semantic_on,
+            default=None,
+        )
+        if purged is not None and any(purged):
+            guard(
+                "logging",
+                logger.info,
+                "retention excerpts=%d bodies=%d",
+                *purged,
+                default=None,
+            )
+        await asyncio.sleep(interval_s)
+
+
 def _close_vector_store(cache: SemanticCache) -> None:
     close = getattr(cache.vectors, "close", None)
     if callable(close):
@@ -249,6 +288,14 @@ def create_app(
     embedder: Embedder | None = None,
     vector_store: VectorStore | None = None,
 ) -> FastAPI:
+    # Defense in depth (ADR-033): scrub secrets from every log line the gateway can emit.
+    secrets = (settings.admin_token, settings.tenant_hash_salt, settings.vector_api_key)
+    guard(
+        "log_redaction",
+        redact.install,
+        [s.get_secret_value() for s in secrets if s is not None],
+        default=None,
+    )
     store: RequestStore | None = None
     if settings.tenant_hash_salt is None:
         logger.warning("request records disabled: PCG_TENANT_HASH_SALT not set")
@@ -287,20 +334,28 @@ def create_app(
                 if not migrated:
                     guard("store_dispose", store.dispose, default=None)
                     store = None
-            cleanup: asyncio.Task[None] | None = None
+            loops: list[asyncio.Task[None]] = []
             if semantic is not None:
-                cleanup = asyncio.create_task(
-                    _cleanup_loop(semantic, settings.semantic_cleanup_interval_s)
+                loops.append(
+                    asyncio.create_task(
+                        _cleanup_loop(semantic, settings.semantic_cleanup_interval_s)
+                    )
+                )
+            if store is not None:
+                loops.append(
+                    asyncio.create_task(
+                        _retention_loop(store, semantic is not None, settings.retention_interval_s)
+                    )
                 )
             try:
                 yield
             finally:
                 if pending_records:
                     await asyncio.gather(*pending_records, return_exceptions=True)
-                if cleanup is not None:
-                    cleanup.cancel()
+                for loop in loops:
+                    loop.cancel()
                     with contextlib.suppress(asyncio.CancelledError):
-                        await cleanup
+                        await loop
                 if semantic is not None:
                     guard("semantic_close", _close_vector_store, semantic, default=None)
                 if store is not None:

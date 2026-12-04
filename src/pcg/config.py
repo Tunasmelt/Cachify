@@ -1,7 +1,9 @@
+import ipaddress
 import json
 from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -20,10 +22,85 @@ class AuthStyle(StrEnum):
     X_GOOG_API_KEY = "x-goog-api-key"
 
 
+# REQ-SEC-03 (ADR-033): hosts a gateway must never call, whatever the operator configures.
+METADATA_HOSTS = frozenset(
+    {"metadata", "metadata.google.internal", "metadata.goog", "instance-data"}
+)
+METADATA_ADDRESSES = frozenset(
+    ipaddress.ip_address(a) for a in ("169.254.169.254", "fd00:ec2::254", "100.100.100.200")
+)
+# Names that never resolve on the public internet (RFC 6761, RFC 8375, ICANN's .internal).
+PRIVATE_SUFFIXES = (
+    ".localhost",
+    ".test",
+    ".invalid",
+    ".example",
+    ".internal",
+    ".local",
+    ".lan",
+    ".home.arpa",
+)
+
+
+def check_base_url(url: str, allow_http: bool = False) -> str:
+    """Reject upstream URLs the gateway must not call (REQ-SEC-03, ADR-033).
+
+    http or https only, with a host and no credentials, query or fragment. Link-local,
+    unspecified, multicast and cloud-metadata hosts are always refused. Plain http, which would
+    send provider keys in clear, is allowed only to hosts that cannot be on the public internet
+    (loopback or private addresses, single-label names such as compose services, reserved private
+    suffixes) unless the upstream sets ``allow_http``. Names are not resolved, so a public name
+    that resolves to a private address is the operator's choice.
+    """
+    parts = urlsplit(url)
+    scheme = parts.scheme.lower()
+    if scheme not in ("http", "https"):
+        raise ValueError("base_url must start with https:// (or http:// for a local host)")
+    if parts.username is not None or parts.password is not None:
+        raise ValueError("base_url must not contain credentials")
+    if parts.query or parts.fragment:
+        raise ValueError("base_url must not contain a query or fragment")
+    parts.port  # noqa: B018 - raises ValueError for a malformed port
+    host = (parts.hostname or "").rstrip(".").lower()
+    if not host:
+        raise ValueError("base_url must name a host")
+    try:
+        address: ipaddress.IPv4Address | ipaddress.IPv6Address | None = ipaddress.ip_address(host)
+    except ValueError:
+        address = None
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    if address is not None:
+        if (
+            address.is_link_local
+            or address.is_unspecified
+            or address.is_multicast
+            or address in METADATA_ADDRESSES
+        ):
+            raise ValueError("base_url must not be a link-local, metadata or unspecified address")
+        local = address.is_loopback or address.is_private
+    else:
+        if host in METADATA_HOSTS:
+            raise ValueError("base_url must not be a cloud metadata host")
+        local = host == "localhost" or "." not in host or host.endswith(PRIVATE_SUFFIXES)
+    if scheme == "http" and not local and not allow_http:
+        raise ValueError(
+            "plain http is allowed only to local or private hosts; use https, or set "
+            '"allow_http": true on this upstream'
+        )
+    return url
+
+
 class UpstreamConfig(BaseModel):
     wire_format: WireFormat
     base_url: str = Field(min_length=1)
     auth_style: AuthStyle
+    allow_http: bool = False  # plain http to a public host (ADR-033); keys travel in clear
+
+    @model_validator(mode="after")
+    def validate_base_url(self) -> "UpstreamConfig":
+        check_base_url(self.base_url, self.allow_http)
+        return self
 
 
 class Settings(BaseSettings):
@@ -62,6 +139,7 @@ class Settings(BaseSettings):
     autoprefix_cache_ttl_max_s: int = Field(default=86400, gt=0)
     log_mode: Literal["off", "hash", "full"] = "hash"
     body_retention_h: int = Field(default=24, gt=0)
+    retention_interval_s: int = Field(default=300, gt=0)  # retention job period, ADR-033
     lineage_window_requests: int = Field(default=50, gt=0)
     lineage_window_s: int = Field(default=3600, gt=0)
 
