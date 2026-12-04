@@ -12,6 +12,7 @@ dependencies = [
     "httpx",
     "pydantic",
     "pydantic-settings",
+    "qdrant-client>=1.20.0",
     "sqlalchemy>=2",
     "uvicorn",
 ]
@@ -59,4 +60,5 @@ markers = [
     "corpus: trace corpus tests",
     "integration: tests requiring live external services",
     "embed_live: tests that download and run the real embedding model",
+    "qdrant_live: tests that write to the Qdrant Cloud cluster in PCG_VECTOR_URL",
 ]
