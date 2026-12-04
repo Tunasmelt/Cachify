@@ -106,7 +106,14 @@ Diagnosis for BUST (REQ-BD-07, M3.2, `pcg/diagnose.py`) runs at insert time behi
 | PREFIX_EDIT | Anything else, e.g. an edited system prompt or tool definition. |
 
 ### 8. Semantic Cache
-- **Fingerprint**: `sha256(tenant_hash, wire_format, upstream, model, canon_hash(system), canon_hash(tools), policy_version)` (ADR-005, 012). Hits never cross wire formats; stored responses are wire-native.
+- **Keys** (M4.3, `pcg/fingerprint.py`; ADR-005, 012, 019; REQ-SEC-04):
+  - `fingerprint = sha256(POLICY_VERSION, wire_format, upstream, model, system segments, tool segments, generation params)`. Params that do not shape the answer (`metadata`, `user`, `stream_options`, prompt-cache settings, `service_tier`, `store`, `cache_control`) are left out, and `stream` is not a param, so streaming and non-streaming share entries.
+  - `history_hash = sha256(every message before the final user turn)`.
+  - `scope = sha256(tenant_hash, fingerprint, history_hash)`: the vector-store scope. Hits never cross tenants, wire formats, upstreams, models, prompts, tools, parameters or conversation histories; stored responses are wire-native.
+  - `query_text`: the final user turn's text (text blocks joined), the only part embedded.
+  - `cache_control` keys are removed before hashing, so moving a provider-cache breakpoint does not split the semantic cache.
+  - No key (ineligible) when the last message is not a user turn, or the user turn holds anything but text (images, documents, tool results) or is blank.
+  - `POLICY_VERSION` is bumped whenever fingerprint or eligibility rules change, so old entries become unreachable instead of wrong.
 - **Embedder** (M4.1, `pcg/embedding.py`): interface with `model_id`, `dim` and `embed(texts) -> list[list[float]]` (unit vectors). Default `FastEmbedder`: `BAAI/bge-small-en-v1.5`, 384 dimensions, fastembed/ONNX on CPU, downloaded at a pinned commit and loaded once, lazily, under a lock (ADR-008). Synchronous, so callers use `asyncio.to_thread`. Only the final user turn is embedded; earlier turns enter the exact-match scope as a hash (ADR-019).
 - **VectorStore** interface (ADR-004; built in M4.2, `pcg/vectorstore.py`):
   - `upsert(scope, entry_id, vector, *, expires_at, meta)`: insert or replace; ids are UUIDs, metadata values are scalars, `scope` and `expires_at` are reserved keys.
@@ -116,7 +123,10 @@ Diagnosis for BUST (REQ-BD-07, M3.2, `pcg/diagnose.py`) runs at insert time behi
   - Backends: `InMemoryVectorStore` (exact search, thread-safe; tests and `memory`), `QdrantVectorStore` (one collection, default `pcg_semantic`, cosine distance, created on first use; `scope` keyword-indexed and `expires_at` float-indexed payload fields; opening a collection of another dimension is refused). Qdrant Cloud's strict mode rejects filters on unindexed fields, so metadata keys used in `where` are declared as `index_keys`. Pinecone and Upstash are not built (`NotImplementedError`).
   - `scope` maps to a Qdrant payload filter (Pinecone/Upstash adapters would use metadata filters too, per ADR-004).
 - **ResponseStore**: full response bodies keyed by entry id (relational DB). Keeps large payloads out of vector metadata limits.
-- **Eligibility policy** (REQ-SC-04) evaluated before write.
+- **Eligibility** (M4.3, `pcg/eligibility.py`; REQ-SC-04, REQ-GW-05, G-4):
+  - Request (before lookup and write): skipped when the client sends `x-pcg-semantic: bypass`, when temperature exceeds `PCG_SEMANTIC_MAX_TEMPERATURE` (unset counts as the provider default 1.0) unless the client sends `x-pcg-semantic: allow-high-temperature`, or when more than one choice is requested (`n`).
+  - Response (before write): 2xx only; Anthropic `type: message`, `stop_reason: end_turn`, text blocks only (no `tool_use`, thinking or server-tool blocks); OpenAI chat `chat.completion` with exactly one choice, `finish_reason: stop`, text content, no tool or function calls, no refusal.
+  - Threshold (REQ-SC-03): `PCG_SIM_THRESHOLD` (default 0.93, calibrated in ADR-020), overridden per route (upstream name) by `PCG_SIM_THRESHOLDS`.
 - **Replay**: on hit, the adapter rebuilds a response in the client's wire format; if streaming was requested, it synthesizes that dialect's SSE (Anthropic events, OpenAI `data:` chunks + `[DONE]`, Gemini stream chunks).
 
 ### 9. Store (relational)
@@ -177,7 +187,9 @@ Access control: single-tenant deployment in v1. No Supabase/RLS (ADR-007). Admin
 | `PCG_VECTOR_URL`, `PCG_VECTOR_API_KEY` | Vector backend connection. For `qdrant`: an `http(s)` URL is a Qdrant server or Qdrant Cloud (Cloud's REST API listens on port 6333, so the cluster endpoint plus `:6333`); any other value is Qdrant local mode in-process, either a directory or `:memory:`. |
 | `PCG_EMBED_MODEL` | Embedding model id; only pinned models in `pcg/embedding.py` are accepted (default `BAAI/bge-small-en-v1.5`, ADR-008). |
 | `PCG_EMBED_CACHE_DIR` | Where the pinned embedding model is downloaded (default: the Hugging Face cache). |
-| `PCG_SIM_THRESHOLD` | Default similarity threshold. |
+| `PCG_SIM_THRESHOLD` | Default similarity threshold (default 0.93, ADR-020). |
+| `PCG_SIM_THRESHOLDS` | Per-route overrides as JSON, by upstream name: `{"name": 0.95}`. Names must be registered upstreams. |
+| `PCG_SEMANTIC_MAX_TEMPERATURE` | Requests above this temperature skip the semantic cache unless the client opts in (default 1.0). |
 | `PCG_CACHE_TTL_S` | Semantic cache entry TTL. |
 | `PCG_PROVIDER_CACHE_TTL_S` | Assumed provider cache TTL for EXPLICIT_BREAKPOINT classification (default 300). |
 | `PCG_AUTOPREFIX_CACHE_TTL_MAX_S` | AUTO_PREFIX classification: a gap beyond this is the only time `TTL_EXPIRED` is asserted, since those providers' lifetime is only a lower bound (ADR-017). Default 86400 (24 h). |
