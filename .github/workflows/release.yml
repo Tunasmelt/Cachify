@@ -1,0 +1,119 @@
+name: Release
+
+# Publishes the gateway image to GHCR on a v* tag (ADR-031). Nothing is deployed: operators
+# pull the image and run docker-compose.yml themselves. The image is pushed only after the
+# vulnerability scan passes and its migrations reach head on a real Postgres with no drift.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/tunasmelt/cachify
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    services:
+      postgres:
+        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+        env:
+          POSTGRES_USER: pcg
+          POSTGRES_PASSWORD: release-check-only
+          POSTGRES_DB: pcg
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pcg -d pcg"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest
+      - name: Build (local, for checks)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          push: false
+          tags: cachify:check
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Vulnerability scan (fixable HIGH and CRITICAL fail the release)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: cachify:check
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Migrations reach head on Postgres with no drift
+        run: |
+          docker run --rm -i --network host \
+            -e PCG_CHECK_URL=postgresql+psycopg://pcg:release-check-only@127.0.0.1:5432/pcg \
+            cachify:check python - <<'EOF'
+          import os
+          from alembic.autogenerate import compare_metadata
+          from alembic.migration import MigrationContext
+          from sqlalchemy import create_engine
+          from pcg.store import RequestStore, metadata
+
+          url = os.environ["PCG_CHECK_URL"]
+          store = RequestStore(url)
+          store.migrate(quiet=True)
+          store.dispose()
+          engine = create_engine(url)
+          with engine.connect() as connection:
+              drift = compare_metadata(MigrationContext.configure(connection), metadata)
+          engine.dispose()
+          assert drift == [], drift
+          print("migrations at head, no drift")
+          EOF
+      - name: Gateway starts and reports healthy
+        run: |
+          docker run -d --name pcg-check --network host \
+            -e PCG_UPSTREAMS='{"primary":{"wire_format":"anthropic-messages","base_url":"https://api.anthropic.com","auth_style":"x-api-key"}}' \
+            -e PCG_TENANT_HASH_SALT=release-check-salt-0123456789abcdef \
+            -e PCG_DB_URL=postgresql+psycopg://pcg:release-check-only@127.0.0.1:5432/pcg \
+            cachify:check
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/pcg/health; then exit 0; fi
+            sleep 2
+          done
+          docker logs pcg-check
+          exit 1
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha

@@ -129,10 +129,21 @@ def _check(line: int, expect: object, row: dict[str, object]) -> list[Mismatch]:
 
 
 @contextmanager
-def replay(path: Path, settings: Settings | None = None) -> Iterator[ReplayResult]:
-    """Replay ``path`` into a temporary database, removed on exit."""
+def replay(
+    path: Path, settings: Settings | None = None, db_url: str | None = None
+) -> Iterator[ReplayResult]:
+    """Replay ``path`` into a temporary SQLite database, removed on exit, or into ``db_url``
+    (an empty database the caller owns, such as a throwaway Postgres for dialect tests)."""
     # Defaults only, never the environment, so a trace replays the same on every machine.
     settings = settings or Settings.model_construct()
+    if db_url is not None:
+        given = RequestStore(db_url)
+        try:
+            given.migrate(quiet=True)
+            yield _run(given, path, settings)
+        finally:
+            given.dispose()
+        return
     with tempfile.TemporaryDirectory(prefix="pcg-replay-") as directory:
         store = RequestStore(f"sqlite:///{(Path(directory) / 'replay.db').as_posix()}")
         try:

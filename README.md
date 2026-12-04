@@ -96,6 +96,23 @@ curl http://127.0.0.1:8080/v1/messages \
   -d '{"model":"claude-sonnet-5-5","max_tokens":64,"messages":[{"role":"user","content":"Hello"}]}'
 ```
 
+### Docker
+
+Each `v*` release publishes `ghcr.io/tunasmelt/cachify`. `docker-compose.yml` runs it with
+Postgres:
+
+```sh
+cp .env.example .env   # set PCG_UPSTREAMS, PCG_TENANT_HASH_SALT and PCG_POSTGRES_PASSWORD
+docker compose up -d
+```
+
+The gateway listens on `127.0.0.1:8080` (`PCG_PORT` changes that); put a TLS-terminating proxy
+in front of it to reach it from elsewhere. Only the variables listed in `docker-compose.yml` reach
+the container. The image runs as a non-root user and includes the embedding model, so the
+semantic cache works without network access to Hugging Face. `docker build -t cachify .` builds it
+locally; on its own (`docker run -p 127.0.0.1:8080:8080 -v pcg-data:/data ...`) it uses SQLite in
+`/data`.
+
 To proxy an OpenAI-compatible provider as well, add a second upstream with
 `"wire_format":"openai-chat"` and `"auth_style":"bearer"`, then call
 `/u/<name>/v1/chat/completions` (or `"wire_format":"openai-responses"` and `/u/<name>/v1/responses`). An endpoint whose wire format does not match the chosen upstream
@@ -221,7 +238,7 @@ phase (`reviews/`). 23 of 29 milestones are done.
 | 3 | Classification of every request (HEALTHY / BUST / TTL_EXPIRED / ...), diagnosis rules, CLI | Done (gate: pass) |
 | 4 | Semantic response cache (embeddings, vector store, SSE replay, expiry) | Done (gate: pass) |
 | 5 | Admin API, dashboard, OpenAI Responses and Gemini adapters | Done (gate: pass) |
-| 6 | Bust-trace corpus, latency benchmark, Docker and deploy | In progress (M6.1, M6.2 done) |
+| 6 | Bust-trace corpus, latency benchmark, Docker and deploy | In progress (M6.1 to M6.3 done) |
 
 ## Development
 
