@@ -44,6 +44,11 @@ class Settings(BaseSettings):
     vector_api_key: SecretStr | None = None
     embed_model: str = "BAAI/bge-small-en-v1.5"
     embed_cache_dir: str | None = None  # where the pinned model is downloaded (ADR-008)
+    # Semantic cache (Phase 4). Off by default: when on, response bodies are stored (ADR-021).
+    # Needs request records (PCG_TENANT_HASH_SALT) and is refused in log mode "off".
+    semantic_cache: bool = False
+    # Embedding plus vector search must finish within this, or the request goes upstream.
+    semantic_timeout_s: float = Field(default=2.0, gt=0)
     sim_threshold: float = Field(default=0.93, ge=0, le=1)  # calibrated, ADR-020
     # Per-route overrides, by upstream name (REQ-SC-03): {"name": 0.9}
     sim_thresholds: Annotated[dict[str, float], NoDecode] = Field(default_factory=dict)

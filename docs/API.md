@@ -8,7 +8,7 @@ updated: 2026-11-03
 # API
 
 ## Own API
-Generated from OpenAPI (`/openapi.json`) once Phase 5 lands. Until then, this is the planned surface. **Implemented today (Phase 2):** `POST /v1/messages`, `POST /v1/chat/completions`, their `/u/{upstream}/` forms, and the request headers `x-pcg-upstream` and `x-pcg-session`. Everything else below (other proxy routes, `x-pcg-cache`, `x-pcg-log`, `x-pcg-tags`, the response headers and all admin routes) is not built yet.
+Generated from OpenAPI (`/openapi.json`) once Phase 5 lands. Until then, this is the planned surface. **Implemented today (Phase 4, M4.4):** `POST /v1/messages`, `POST /v1/chat/completions`, their `/u/{upstream}/` forms, the request headers `x-pcg-upstream`, `x-pcg-session`, `x-pcg-cache: bypass` and `x-pcg-semantic`, and the response headers `x-pcg-semantic: hit` and `x-pcg-semantic-score`, sent on semantic hits only. Everything else below (other proxy routes, `x-pcg-log`, `x-pcg-tags`, `x-pcg-request-id`, the `miss|bypass|ineligible` values and all admin routes) is not built yet.
 
 ### Proxy
 | Method | Path | Auth | Notes |
@@ -24,13 +24,16 @@ Request headers (optional):
 - `x-pcg-upstream: <name>`: select a registered upstream (unknown names rejected; no URLs accepted).
 - `x-pcg-session: <id>`: explicit lineage.
 - `x-pcg-cache: bypass`: skip semantic cache lookup and write.
+- `x-pcg-semantic: bypass|allow-high-temperature` (comma-separated): `bypass` is the same as `x-pcg-cache: bypass`; `allow-high-temperature` lets a request above `PCG_SEMANTIC_MAX_TEMPERATURE` use the semantic cache.
 - `x-pcg-log: off|hash|full`: per-request log mode (cannot exceed server max).
 - `x-pcg-tags: a,b`: tags on any cache entry written.
 
 Response headers:
 - `x-pcg-request-id`
-- `x-pcg-semantic: hit|miss|bypass|ineligible`
-- `x-pcg-semantic-score` (on hit)
+- `x-pcg-semantic: hit|miss|bypass|ineligible` (M4.4 sends `hit` only)
+- `x-pcg-semantic-score` (on hit, four decimals)
+
+A semantic hit is a `200` with the stored provider body, byte for byte (same `id` and `usage` as the original call, which are not what this call cost), or, when the client asked to stream, a stream synthesized in that wire format (Anthropic events; OpenAI chunks, with a usage chunk only when `stream_options.include_usage` is set, then `[DONE]`).
 
 ### Admin (`PCG_ADMIN_TOKEN` bearer)
 | Method | Path | Purpose |

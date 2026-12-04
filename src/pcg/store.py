@@ -14,6 +14,7 @@ from sqlalchemy import (
     Text,
     create_engine,
     func,
+    or_,
     select,
 )
 from sqlalchemy.engine import Engine
@@ -46,6 +47,8 @@ requests = Table(
     Column("divergence_kind", Text, nullable=True),
     Column("classification", Text, nullable=True),
     Column("diagnosis", Text, nullable=True),
+    Column("semantic", Text, nullable=True),  # hit | miss; null when not looked up
+    Column("similarity", Float, nullable=True),  # best score found, hit or miss
     Index("ix_requests_tenant_hash_created_at", "tenant_hash", "created_at"),
     Index("ix_requests_tenant_hash_session_id", "tenant_hash", "session_id", "created_at"),
 )
@@ -76,6 +79,28 @@ bust_events = Table(
     Index("ix_bust_events_request_id", "request_id"),
     Index("ix_bust_events_created_at", "created_at"),
 )
+# Semantic cache responses (M4.4, ADR-021): the full wire-native body, keyed by the vector entry
+# id. No prompt text is kept; the vector store holds only the embedding and hashes.
+semantic_responses = Table(
+    "semantic_responses",
+    metadata,
+    Column("id", Text, primary_key=True),
+    Column("created_at", Text, nullable=False),
+    Column("expires_at", Text, nullable=False),
+    Column("tenant_hash", Text, nullable=False),
+    Column("scope", Text, nullable=False),
+    Column("fingerprint", Text, nullable=False),
+    Column("upstream", Text, nullable=False),
+    Column("wire_format", Text, nullable=False),
+    Column("model", Text, nullable=False),
+    Column("policy_version", Text, nullable=False),
+    Column("embed_model", Text, nullable=False),
+    Column("body", Text, nullable=False),
+    Index("ix_semantic_responses_expires_at", "expires_at"),
+    Index("ix_semantic_responses_fingerprint", "fingerprint"),
+)
+# Semantic hits never reached the provider, so they are left out of lineage.
+_NOT_A_HIT = or_(requests.c.semantic.is_(None), requests.c.semantic != "hit")
 
 
 @dataclass(frozen=True)
@@ -104,6 +129,24 @@ class RequestRecord:
     divergence_kind: str | None = None
     classification: str | None = None
     diagnosis: str | None = None
+    semantic: str | None = None
+    similarity: float | None = None
+
+
+@dataclass(frozen=True)
+class SemanticResponse:
+    id: str
+    created_at: str
+    expires_at: str
+    tenant_hash: str
+    scope: str
+    fingerprint: str
+    upstream: str
+    wire_format: str
+    model: str
+    policy_version: str
+    embed_model: str
+    body: str
 
 
 @dataclass(frozen=True)
@@ -184,7 +227,11 @@ class RequestStore:
     def latest_in_session(self, tenant_hash: str, session_id: str) -> str | None:
         query = (
             select(requests.c.id)
-            .where(requests.c.tenant_hash == tenant_hash, requests.c.session_id == session_id)
+            .where(
+                requests.c.tenant_hash == tenant_hash,
+                requests.c.session_id == session_id,
+                _NOT_A_HIT,
+            )
             .order_by(requests.c.created_at.desc())
             .limit(1)
         )
@@ -201,6 +248,7 @@ class RequestStore:
                 requests.c.tenant_hash == tenant_hash,
                 requests.c.model == model,
                 requests.c.created_at >= since,
+                _NOT_A_HIT,
             )
             .order_by(requests.c.created_at.desc())
             .limit(limit)
@@ -264,6 +312,28 @@ class RequestStore:
         with self.engine.connect() as connection:
             return [BustEvent(**row._asdict()) for row in connection.execute(query)]
 
+    def put_semantic_response(self, entry: SemanticResponse) -> None:
+        with self.engine.begin() as connection:
+            connection.execute(semantic_responses.insert().values(**asdict(entry)))
+
+    def semantic_body(self, entry_id: str, tenant_hash: str, scope: str, now: str) -> str | None:
+        """The stored body, if the entry exists, belongs to this tenant and scope, and has not
+        expired at ``now`` (ISO-8601 UTC). Expired entries are never served (REQ-SC-05)."""
+        query = select(semantic_responses.c.body).where(
+            semantic_responses.c.id == entry_id,
+            semantic_responses.c.tenant_hash == tenant_hash,
+            semantic_responses.c.scope == scope,
+            semantic_responses.c.expires_at > now,
+        )
+        with self.engine.connect() as connection:
+            return connection.scalar(query)
+
+    def delete_semantic_response(self, entry_id: str) -> None:
+        with self.engine.begin() as connection:
+            connection.execute(
+                semantic_responses.delete().where(semantic_responses.c.id == entry_id)
+            )
+
     def count(self) -> int:
         with self.engine.connect() as connection:
             return int(connection.scalar(select(func.count()).select_from(requests)) or 0)
@@ -279,8 +349,10 @@ __all__ = [
     "RequestStore",
     "SegmentInfo",
     "SegmentRow",
+    "SemanticResponse",
     "bust_events",
     "metadata",
     "requests",
     "segments",
+    "semantic_responses",
 ]

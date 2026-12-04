@@ -31,7 +31,7 @@ Plain version: requests come in, the gateway checks its "already answered" shelf
 
 ### 1. Gateway (FastAPI)
 - Routes: provider-native ingress per wire format (`POST /v1/messages`, `/v1/chat/completions`, `/v1/responses`, Gemini `generateContent`), optionally prefixed `/u/{upstream}/`; admin routes under `/pcg/*`.
-- Reads headers: `x-pcg-upstream`, `x-pcg-session`, `x-pcg-cache: bypass`, `x-pcg-log: off|hash|full`, `x-pcg-tags`.
+- Reads headers: `x-pcg-upstream`, `x-pcg-session`, `x-pcg-cache: bypass`, `x-pcg-semantic: bypass|allow-high-temperature`, `x-pcg-log: off|hash|full`, `x-pcg-tags`.
 - Fail-open wrapper around every internal component (REQ-GW-06).
 
 ### 2. Provider Adapters (ADR-011, 012, 013)
@@ -122,12 +122,18 @@ Diagnosis for BUST (REQ-BD-07, M3.2, `pcg/diagnose.py`) runs at insert time behi
   - `purge_expired(now) -> int`, across all scopes; `count(scope)`.
   - Backends: `InMemoryVectorStore` (exact search, thread-safe; tests and `memory`), `QdrantVectorStore` (one collection, default `pcg_semantic`, cosine distance, created on first use; `scope` keyword-indexed and `expires_at` float-indexed payload fields; opening a collection of another dimension is refused). Qdrant Cloud's strict mode rejects filters on unindexed fields, so metadata keys used in `where` are declared as `index_keys`. Pinecone and Upstash are not built (`NotImplementedError`).
   - `scope` maps to a Qdrant payload filter (Pinecone/Upstash adapters would use metadata filters too, per ADR-004).
-- **ResponseStore**: full response bodies keyed by entry id (relational DB). Keeps large payloads out of vector metadata limits.
+- **ResponseStore** (M4.4, `semantic_responses` table; ADR-021): the full wire-native response body keyed by the vector entry id, with tenant hash, scope, fingerprint, upstream, wire format, model, policy version, embedding model and `expires_at` (`created_at + PCG_CACHE_TTL_S`). Keeps large payloads out of vector metadata limits. No prompt text is stored anywhere: the vector entry holds the embedding, `fingerprint` and `policy`.
+- **Gateway flow** (M4.4, `pcg/semantic.py`; ADR-021): on when `PCG_SEMANTIC_CACHE=true`, request records are on (salt set) and `PCG_LOG_MODE` is not `off`.
+  - Before the upstream call: request eligibility, then the key, then `lookup` in a worker thread under `PCG_SEMANTIC_TIMEOUT_S` (embed the final user turn, nearest live entry in scope, then the body by id, tenant, scope and expiry). A score at or above the route threshold with a live body is a hit.
+  - Hit: the stored body is returned (or replayed as a stream) with `x-pcg-semantic: hit` and `x-pcg-semantic-score`; the upstream is not called. The `requests` row has `semantic = 'hit'`, `similarity`, `upstream_status` NULL, no segments and no classification, and hits are left out of lineage.
+  - Miss: the request is proxied as before; the row has `semantic = 'miss'` and the best score found (NULL when the scope was empty). After a non-streaming response, the background task checks response eligibility and writes the body, then the vector (reusing the lookup's embedding); if the vector write fails, the body is deleted.
+  - Not yet: streamed responses are not written (no stream reassembly yet), so a streaming client hits only entries written by a non-streaming call.
+  - Every step is behind the fail-open guard (`semantic_key`, `semantic_lookup`, `semantic_replay`, `semantic_write`): an embedder, vector-store or database failure, or a timeout, sends the request upstream unchanged.
 - **Eligibility** (M4.3, `pcg/eligibility.py`; REQ-SC-04, REQ-GW-05, G-4):
   - Request (before lookup and write): skipped when the client sends `x-pcg-semantic: bypass`, when temperature exceeds `PCG_SEMANTIC_MAX_TEMPERATURE` (unset counts as the provider default 1.0) unless the client sends `x-pcg-semantic: allow-high-temperature`, or when more than one choice is requested (`n`).
   - Response (before write): 2xx only; Anthropic `type: message`, `stop_reason: end_turn`, text blocks only (no `tool_use`, thinking or server-tool blocks); OpenAI chat `chat.completion` with exactly one choice, `finish_reason: stop`, text content, no tool or function calls, no refusal.
   - Threshold (REQ-SC-03): `PCG_SIM_THRESHOLD` (default 0.93, calibrated in ADR-020), overridden per route (upstream name) by `PCG_SIM_THRESHOLDS`.
-- **Replay**: on hit, the adapter rebuilds a response in the client's wire format; if streaming was requested, it synthesizes that dialect's SSE (Anthropic events, OpenAI `data:` chunks + `[DONE]`, Gemini stream chunks).
+- **Replay** (M4.4, `pcg/sse_replay.py`; REQ-SC-07): a non-streaming hit returns the stored body byte for byte. A streaming hit synthesizes that wire format's stream from the stored message: Anthropic `message_start`, then per text block `content_block_start`, one `text_delta`, `content_block_stop`, then `message_delta` (stop reason and output tokens) and `message_stop`; OpenAI chat a role chunk, one content chunk, a finish chunk, a usage chunk when `stream_options.include_usage` is set, then `data: [DONE]`. Both parse in the official Anthropic and OpenAI Python SDKs (tested). Gemini replay comes with its adapter (Phase 5).
 
 ### 9. Store (relational)
 - SQLAlchemy 2.x + Alembic. SQLite in dev, Postgres when deployed (ADR-003).
@@ -170,7 +176,7 @@ bodies(
 
 Vector entries live in the vector backend, not the relational store (M4.2).
 
-Built so far: `requests` (with `classification` and `diagnosis`; no semantic columns), `segments` and `bust_events` (with `created_at` and `expires_at`; `segment_idx` is NULL for a model change), via Alembic migrations 0001-0006. `cache_entries` and `bodies` are planned. The `requests` table is defined twice (SQLAlchemy Table and migration 0001); see ADR-015.
+Built so far: `requests` (with `classification`, `diagnosis`, and since M4.4 `semantic` (`hit` | `miss` | NULL when not looked up) and `similarity`), `segments`, `bust_events` (with `created_at` and `expires_at`; `segment_idx` is NULL for a model change) and `semantic_responses` (the ResponseStore, in place of the planned `cache_entries`), via Alembic migrations 0001-0007. `bodies` is planned. The `requests` table is defined twice (SQLAlchemy Table and migration 0001); see ADR-015.
 
 Access control: single-tenant deployment in v1. No Supabase/RLS (ADR-007). Admin API protected by gateway token; every query filters by tenant_hash where applicable.
 
@@ -190,7 +196,9 @@ Access control: single-tenant deployment in v1. No Supabase/RLS (ADR-007). Admin
 | `PCG_SIM_THRESHOLD` | Default similarity threshold (default 0.93, ADR-020). |
 | `PCG_SIM_THRESHOLDS` | Per-route overrides as JSON, by upstream name: `{"name": 0.95}`. Names must be registered upstreams. |
 | `PCG_SEMANTIC_MAX_TEMPERATURE` | Requests above this temperature skip the semantic cache unless the client opts in (default 1.0). |
-| `PCG_CACHE_TTL_S` | Semantic cache entry TTL. |
+| `PCG_SEMANTIC_CACHE` | `true` turns the semantic cache on (default `false`; needs `PCG_TENANT_HASH_SALT`, refused when `PCG_LOG_MODE=off`; ADR-021). |
+| `PCG_SEMANTIC_TIMEOUT_S` | Embedding plus lookup must finish within this or the request goes upstream (default 2.0). The first lookup loads the model, so it may time out once. |
+| `PCG_CACHE_TTL_S` | Semantic cache entry TTL (default 3600). |
 | `PCG_PROVIDER_CACHE_TTL_S` | Assumed provider cache TTL for EXPLICIT_BREAKPOINT classification (default 300). |
 | `PCG_AUTOPREFIX_CACHE_TTL_MAX_S` | AUTO_PREFIX classification: a gap beyond this is the only time `TTL_EXPIRED` is asserted, since those providers' lifetime is only a lower bound (ADR-017). Default 86400 (24 h). |
 | `PCG_LOG_MODE` | `off` \| `hash` \| `full`. |

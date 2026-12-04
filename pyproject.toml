@@ -22,7 +22,9 @@ pcg = "pcg.cli:main"
 
 [dependency-groups]
 dev = [
+    "anthropic>=2.17.0",
     "mypy",
+    "openai>=3.63.0",
     "pip-audit",
     "pre-commit",
     "pytest",
