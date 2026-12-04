@@ -88,6 +88,51 @@ def openai_chat_events(completion: Mapping[str, Any], *, include_usage: bool) ->
     yield _data("[DONE]")
 
 
+def openai_responses_events(response: Mapping[str, Any]) -> Iterator[bytes]:
+    """The Responses event sequence for a stored, completed, text-only response.
+
+    Every frame has an ``event:`` line and a ``data:`` object whose ``type`` matches it, with a
+    ``sequence_number`` counting from 0. Reasoning items are announced and closed without
+    deltas; each text part gets one delta.
+    """
+    counter = iter(range(1_000_000))
+
+    def emit(name: str, **fields: Any) -> bytes:
+        return _event(name, {"type": name, **fields, "sequence_number": next(counter)})
+
+    pending = {
+        **response,
+        "status": "in_progress",
+        "output": [],
+        "usage": None,
+        "completed_at": None,
+    }
+    yield emit("response.created", response=pending)
+    yield emit("response.in_progress", response=pending)
+    for output_index, item in enumerate(response.get("output") or []):
+        if item.get("type") != "message":
+            yield emit("response.output_item.added", output_index=output_index, item=item)
+            yield emit("response.output_item.done", output_index=output_index, item=item)
+            continue
+        item_id = item.get("id")
+        opening = {**item, "status": "in_progress", "content": []}
+        yield emit("response.output_item.added", output_index=output_index, item=opening)
+        for content_index, part in enumerate(item.get("content") or []):
+            text = part.get("text", "")
+            where = {
+                "item_id": item_id,
+                "output_index": output_index,
+                "content_index": content_index,
+            }
+            empty = {**part, "text": "", "annotations": []}
+            yield emit("response.content_part.added", **where, part=empty)
+            yield emit("response.output_text.delta", **where, delta=text, logprobs=[])
+            yield emit("response.output_text.done", **where, text=text, logprobs=[])
+            yield emit("response.content_part.done", **where, part=part)
+        yield emit("response.output_item.done", output_index=output_index, item=item)
+    yield emit("response.completed", response=response)
+
+
 def replay_stream(wire_format: str, body: Mapping[str, Any], params: Mapping[str, Any]) -> bytes:
     """The whole synthesized stream for ``body`` in ``wire_format``."""
     if wire_format == "anthropic-messages":
@@ -96,7 +141,9 @@ def replay_stream(wire_format: str, body: Mapping[str, Any], params: Mapping[str
         options = params.get("stream_options")
         include_usage = isinstance(options, Mapping) and options.get("include_usage") is True
         return b"".join(openai_chat_events(body, include_usage=include_usage))
+    if wire_format == "openai-responses":
+        return b"".join(openai_responses_events(body))
     raise ValueError(f"no stream replay for wire format {wire_format!r}")
 
 
-__all__ = ["anthropic_events", "openai_chat_events", "replay_stream"]
+__all__ = ["anthropic_events", "openai_chat_events", "openai_responses_events", "replay_stream"]

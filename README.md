@@ -43,6 +43,7 @@ Cachify has two components behind one proxy:
 |---|---|
 | Anthropic Messages passthrough (`/v1/messages`), streaming and non-streaming | Working |
 | OpenAI Chat Completions passthrough (`/v1/chat/completions`), streaming and non-streaming | Working |
+| OpenAI Responses passthrough (`/v1/responses`), streaming and non-streaming | Working |
 | Named, allowlisted upstreams (clients never supply URLs) | Working |
 | Fail-open: an analysis or recording failure never breaks the upstream response | Working |
 | Per-request records with usage (input, cache read, cache write, output tokens) | Working |
@@ -55,7 +56,7 @@ Cachify has two components behind one proxy:
 | Semantic response cache (opt-in) with JSON and SSE replay, expiry, invalidation | Working |
 | Admin API: request records, busts, metrics, cache invalidation | Working |
 | Dashboard: hit ratios, savings, bust timeline with diffs, request detail | Working |
-| OpenAI Responses and Gemini adapters | Planned (Phase 5) |
+| Gemini adapter | Planned (Phase 5) |
 
 ## Quick start
 
@@ -97,7 +98,7 @@ curl http://127.0.0.1:8080/v1/messages \
 
 To proxy an OpenAI-compatible provider as well, add a second upstream with
 `"wire_format":"openai-chat"` and `"auth_style":"bearer"`, then call
-`/u/<name>/v1/chat/completions`. An endpoint whose wire format does not match the chosen upstream
+`/u/<name>/v1/chat/completions` (or `"wire_format":"openai-responses"` and `/u/<name>/v1/responses`). An endpoint whose wire format does not match the chosen upstream
 returns `400`.
 
 ### Routes and headers
@@ -106,6 +107,7 @@ returns `400`.
 |---|---|
 | `POST /v1/messages`, `POST /u/{upstream}/v1/messages` | `anthropic-messages` |
 | `POST /v1/chat/completions`, `POST /u/{upstream}/v1/chat/completions` | `openai-chat` |
+| `POST /v1/responses`, `POST /u/{upstream}/v1/responses` | `openai-responses` |
 
 | Request header | Effect |
 |---|---|
@@ -215,7 +217,7 @@ phase (`reviews/`). 23 of 29 milestones are done.
 | 2 | Segmentation, lineage, first-divergence diff, openai-chat adapter | Done (gate: conditional; diff excerpt since delivered in M3.2) |
 | 3 | Classification of every request (HEALTHY / BUST / TTL_EXPIRED / ...), diagnosis rules, CLI | Done (gate: pass) |
 | 4 | Semantic response cache (embeddings, vector store, SSE replay, expiry) | Done (gate: pass) |
-| 5 | Admin API, dashboard, OpenAI Responses and Gemini adapters | In progress (M5.1 admin API, M5.2 dashboard done) |
+| 5 | Admin API, dashboard, OpenAI Responses and Gemini adapters | In progress (M5.1 admin API, M5.2 dashboard, M5.3 openai-responses done) |
 | 6 | Bust-trace corpus, latency benchmark, Docker and deploy | Planned |
 
 ## Development

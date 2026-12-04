@@ -1,0 +1,21 @@
+{
+  "model": "gpt-test",
+  "instructions": "You are terse.",
+  "input": [
+    {
+      "role": "developer",
+      "content": "Answer in one sentence."
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "input_text",
+          "text": "Hello"
+        }
+      ]
+    }
+  ],
+  "temperature": 0.2,
+  "store": false
+}

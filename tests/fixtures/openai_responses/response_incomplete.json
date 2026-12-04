@@ -1,0 +1,51 @@
+{
+  "id": "resp_test1",
+  "object": "response",
+  "created_at": 1760000000,
+  "status": "incomplete",
+  "completed_at": null,
+  "error": null,
+  "incomplete_details": {
+    "reason": "max_output_tokens"
+  },
+  "instructions": "You are terse.",
+  "model": "gpt-test-2026-01-01",
+  "output": [
+    {
+      "id": "msg_test1",
+      "type": "message",
+      "status": "incomplete",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "Hi there.",
+          "annotations": [],
+          "logprobs": []
+        }
+      ]
+    }
+  ],
+  "parallel_tool_calls": true,
+  "temperature": 0.2,
+  "tool_choice": "auto",
+  "tools": [],
+  "top_p": 1.0,
+  "store": false,
+  "usage": {
+    "input_tokens": 2400,
+    "input_tokens_details": {
+      "cached_tokens": 1536,
+      "cache_write_tokens": 512,
+      "cache_write_tokens_details": {
+        "ttl_30m_tokens": 512,
+        "ttl_12h_tokens": 0
+      }
+    },
+    "output_tokens": 300,
+    "output_tokens_details": {
+      "reasoning_tokens": 64
+    },
+    "total_tokens": 2700
+  }
+}

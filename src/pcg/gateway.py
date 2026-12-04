@@ -860,4 +860,14 @@ def create_app(
     async def named_chat(upstream: str, request: Request, background: BackgroundTasks) -> Response:
         return await proxy(request, upstream, background, WireFormat.OPENAI_CHAT)
 
+    @app.post("/v1/responses")
+    async def default_responses(request: Request, background: BackgroundTasks) -> Response:
+        return await proxy(request, None, background, WireFormat.OPENAI_RESPONSES)
+
+    @app.post("/u/{upstream}/v1/responses")
+    async def named_responses(
+        upstream: str, request: Request, background: BackgroundTasks
+    ) -> Response:
+        return await proxy(request, upstream, background, WireFormat.OPENAI_RESPONSES)
+
     return app
