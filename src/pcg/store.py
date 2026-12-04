@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import (
     Boolean,
@@ -13,6 +14,7 @@ from sqlalchemy import (
     Table,
     Text,
     create_engine,
+    event,
     func,
     or_,
     select,
@@ -210,11 +212,29 @@ class SegmentRow:
     has_breakpoint: bool
 
 
+def _sqlite_wal(dbapi_connection: Any, connection_record: object) -> None:
+    """WAL journal for file databases (in-memory ones keep their own mode)."""
+    del connection_record
+    cursor = dbapi_connection.cursor()
+    try:
+        cursor.execute("PRAGMA journal_mode=WAL")
+    finally:
+        cursor.close()
+
+
 class RequestStore:
     def __init__(self, db_url: str) -> None:
-        connect_args = {"check_same_thread": False} if db_url.startswith("sqlite") else {}
+        sqlite = db_url.startswith("sqlite")
+        # SQLite (ADR-030): records are written from worker threads after the response, so a
+        # writer waits for the lock (30 s) rather than failing, and WAL lets readers run during
+        # a write and avoids rewriting a journal file on every commit.
+        connect_args: dict[str, object] = (
+            {"check_same_thread": False, "timeout": 30} if sqlite else {}
+        )
         self.db_url = db_url
         self.engine: Engine = create_engine(db_url, connect_args=connect_args)
+        if sqlite:
+            event.listen(self.engine, "connect", _sqlite_wal)
 
     def migrate(self, *, quiet: bool = False) -> None:
         """Upgrade to head. ``quiet`` leaves logging configuration alone (no Alembic INFO lines),

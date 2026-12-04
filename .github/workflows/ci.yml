@@ -31,5 +31,7 @@ jobs:
         run: uv run mypy src/
       - name: Test
         run: uv run pytest -q
+      - name: Latency benchmark (REQ-GW-04)
+        run: uv run python bench/latency.py --assert-p95-ms 15
       - name: Check package import
         run: uv run python -c "import pcg"
