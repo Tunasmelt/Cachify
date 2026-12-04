@@ -1,38 +1,34 @@
 ---
 doc: phase-4-gate
-status: conditional
-commit: 3303430
+status: pass
+commit: 02d9574
 date: 2026-12-04
 ---
 
 # Gate G4: Semantic cache
 
-Result: **conditional.** All five milestones are built:
+Result: **pass.** All six milestones are built:
 - M4.1 (#35), M4.2 (#36), M4.3 (#37) and M4.4 (#38) are merged.
-- M4.5 is #39, green in CI and not yet merged.
+- M4.5 is #39 and M4.6 is #41; each is stacked on the one before, and this review sits on M4.6.
 
-The gate commands pass, and every G4 test and both security checks have a passing test. REQ-SC-01 to 08 and REQ-SEC-04 are met.
+The gate commands pass, and every G4 test and both security checks have a passing test. REQ-SC-01 to 08, REQ-GW-05 and REQ-SEC-04 are met.
 
-One listed requirement is only half done, and that is why the result is conditional:
-- REQ-GW-05 asks for two per-request opt-outs. The semantic cache bypass is built.
-- The body-logging opt-out (`x-pcg-log: off|hash|full`, capped at the server's mode) is not.
-
-G4 passes once `x-pcg-log` lands, or once that half of REQ-GW-05 is formally moved to a later phase.
+The first version of this review was conditional, because REQ-GW-05's body-logging opt-out (`x-pcg-log`) was not built. M4.6 (#41, ADR-023) added it, and the commands below were re-run on that branch.
 
 ## Commands
-Run on `3303430`, the head of the M4.5 branch (#39).
+Run on `02d9574`, the head of the M4.6 branch (#41), which contains M4.5.
 
 | Command | Result |
 |---|---|
 | `ruff check .` | pass |
 | `ruff format --check .` | pass (87 files) |
 | `mypy src/` | pass (31 source files) |
-| `pytest -q` | pass: 425 passed, 7 skipped. The skipped tests are the live Anthropic, Qdrant Cloud and real-model tests, gated by `--anthropic-live`, `--qdrant-live` and `--embed-live`. |
-| `pytest -m semantic` | pass: 130 passed, 3 skipped (the live tests) |
+| `pytest -q` | pass: 439 passed, 7 skipped. The skipped tests are the live Anthropic, Qdrant Cloud and real-model tests, gated by `--anthropic-live`, `--qdrant-live` and `--embed-live`. |
+| `pytest -m semantic` | pass: 132 passed, 3 skipped (the live tests) |
 | `pip-audit` | no known vulnerabilities |
 
 - **Live checks:** the Qdrant Cloud round trip (`--qdrant-live`) passed against the project cluster on 2026-12-04, and the cluster was empty afterwards.
-- **CI:** the `ci`, `gitleaks` and `pip-audit` checks were green on #35 to #39.
+- **CI:** the `ci`, `gitleaks` and `pip-audit` checks were green on #35 to #39. #41 is stacked, so its CI runs once it targets `main`.
 
 ## Tests
 | G4 test | Evidence |
@@ -55,7 +51,7 @@ Run on `3303430`, the head of the M4.5 branch (#39).
 | REQ-SC-06 tag and fingerprint invalidation | `test_invalidate_by_fingerprint`, `test_invalidate_by_tag_leaves_other_tags`, `test_invalidate_by_id_and_selectors_combine_with_and`, `test_tags_are_stored_with_the_entry`, `test_invalid_tags_skip_the_semantic_cache`, `test_invalidation_failure_is_reported` |
 | REQ-SC-07 provider-shaped hit, SSE replay, hit header | `test_second_identical_request_is_served_from_the_cache`, `test_stream_hit_is_marked_and_shaped_as_sse`, the SDK tests above |
 | REQ-SC-08 VectorStore interface | `pcg/vectorstore.py`; `tests/test_vectorstore.py` runs one conformance suite against the in-memory and Qdrant backends, including `test_backends_satisfy_the_interface` |
-| REQ-GW-05 per-request opt-outs | **Partial.** Semantic bypass: `test_bypass_header_skips_lookup_and_write` (`x-pcg-semantic: bypass` and `x-pcg-cache: bypass`) and `test_client_flags`. Body-logging opt-out (`x-pcg-log`): **not built.** |
+| REQ-GW-05 per-request opt-outs | Semantic bypass: `test_bypass_header_skips_lookup_and_write` (`x-pcg-semantic: bypass` and `x-pcg-cache: bypass`) and `test_client_flags`. Body-logging opt-out, `x-pcg-log` (M4.6, ADR-023): `tests/test_log_header.py` covers the cap at the server mode, unknown values meaning `off`, no excerpt text below `full`, the mode recorded per request, and `off` skipping the semantic cache. |
 | REQ-SEC-04 tenant scoping | `test_tenant_a_never_hits_tenant_b_entry`, `tests/test_fingerprint.py::test_tenants_never_share_a_scope`; the body read also checks `tenant_hash` and scope (`SemanticCache.lookup`) |
 
 ### Fail-open and robustness
@@ -79,6 +75,7 @@ These are not G4 tests, but the semantic path must never break the proxy:
 - [x] **Log mode is respected by new code that touches content.**
   - The semantic cache stores response bodies. So, per ADR-021, it is opt-in (`PCG_SEMANTIC_CACHE`), needs request records, and is refused in `PCG_LOG_MODE=off` (`test_semantic_cache_is_off_without_opt_in_records_or_in_log_mode_off`).
   - Prompt text is never stored: the database is grepped for a prompt marker after a cached exchange (`test_no_prompt_text_is_stored`).
+  - A client can lower the log mode for one request but never raise it, and `off` also skips the semantic cache (`tests/test_log_header.py`).
   - Vector metadata is the fingerprint and policy version only.
   - The vectors themselves are embeddings of the final user turn. Embeddings can leak some of the text they encode, so the vector store sits behind the same trust boundary as the database.
 - [x] **New stored data has expiry.**
@@ -98,9 +95,8 @@ These are not G4 tests, but the semantic path must never break the proxy:
 ## Covers
 **Complete:**
 - REQ-SC-01 to 08
+- REQ-GW-05
 - REQ-SEC-04
-
-**Partial:** REQ-GW-05. The semantic bypass is built; `x-pcg-log` is not.
 
 ## Known limitations (not blocking)
 None of these is required by a G4 test or by REQ-SC-01 to 08. Each is assigned to a phase.
@@ -111,9 +107,8 @@ None of these is required by a G4 test or by REQ-SC-01 to 08. Each is assigned t
 - **Cleanup on multiple replicas.** Each gateway replica runs its own cleanup task. The deletes are idempotent, so the only cost is duplicate work (ADR-022).
 
 ## Open items
-- **REQ-GW-05:** build `x-pcg-log` (per-request log mode, never above `PCG_LOG_MODE`; `off` also skips the semantic cache), or move it to a later phase. Closing this turns G4 to pass.
 - **G1 live check:** still pending. It needs the `PCG_ANTHROPIC_API_KEY` repo secret and a run of `integration.yml`.
-- **`PCG_LOG_MODE=off`:** still stores hashes and lineage. Confirm this is the intent (carried from G2).
+- **`PCG_LOG_MODE=off`:** still stores hashes and lineage, and so does a per-request `x-pcg-log: off`. Confirm this is the intent (carried from G2).
 - **Retention:** the retention job for `requests`, `segments` and `bust_events` is Phase 6.
 - **Postgres read-only CLI access:** untested (Phase 6).
 - **Tooling:** the local Codex config names a model the account cannot use, so Phase 4 was implemented directly by Claude.

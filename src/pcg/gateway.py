@@ -24,6 +24,7 @@ from pcg.lineage import insert_with_lineage
 from pcg.records import (
     build_record,
     build_segment_rows,
+    request_log_mode,
     segment_texts,
     tenant_hash_for,
     volatile_segments,
@@ -337,6 +338,14 @@ def create_app(
             "x-pcg-session",
             default=None,
         )
+        # x-pcg-log may lower the log mode for this request, never raise it (ADR-023).
+        log_mode: str = guard(
+            "log_mode",
+            request_log_mode,
+            settings.log_mode,
+            request.headers.get("x-pcg-log"),
+            default="off",
+        )
         cache_mode = guard(
             "cache_profile",
             lambda: adapter.cache_profile().cache_mode.value,
@@ -376,7 +385,7 @@ def create_app(
                 truncated=truncated,
                 usage=usage,
                 latency_ms=latency_ms,
-                log_mode=settings.log_mode,
+                log_mode=log_mode,
             )
             if lookup is None:
                 return record
@@ -393,7 +402,7 @@ def create_app(
                 return _NO_VOLATILE, None
             volatile = guard("volatile_scan", volatile_segments, parsed, default=_NO_VOLATILE)
             texts: tuple[str, ...] | None = None
-            if text_cache is not None:
+            if text_cache is not None and log_mode == "full":
                 texts = guard("segment_text", segment_texts, parsed, default=None)
             return volatile, texts
 
@@ -541,7 +550,13 @@ def create_app(
         started_at = perf_counter()
         key: SemanticKey | None = None
         lookup: Lookup | None = None
-        if semantic is not None and tenant_hash is not None and parsed is not None:
+        # Log mode off for this request: no lookup and no stored body (ADR-021, ADR-023).
+        if (
+            semantic is not None
+            and log_mode != "off"
+            and tenant_hash is not None
+            and parsed is not None
+        ):
             key = guard(
                 "semantic_key",
                 _semantic_key_for,

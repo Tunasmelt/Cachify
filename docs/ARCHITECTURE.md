@@ -32,6 +32,7 @@ Plain version: requests come in, the gateway checks its "already answered" shelf
 ### 1. Gateway (FastAPI)
 - Routes: provider-native ingress per wire format (`POST /v1/messages`, `/v1/chat/completions`, `/v1/responses`, Gemini `generateContent`), optionally prefixed `/u/{upstream}/`; admin routes under `/pcg/*`.
 - Reads headers: `x-pcg-upstream`, `x-pcg-session`, `x-pcg-cache: bypass`, `x-pcg-semantic: bypass|allow-high-temperature`, `x-pcg-log: off|hash|full`, `x-pcg-tags`.
+- Per-request log mode (M4.6, ADR-023; REQ-GW-05): `x-pcg-log` can lower `PCG_LOG_MODE` for one request, never raise it; an unknown value means `off`. The request's mode is recorded in `requests.log_mode`, decides whether segment text is held for diff excerpts (`full` only), and in `off` skips the semantic cache (no lookup, no stored body).
 - Fail-open wrapper around every internal component (REQ-GW-06).
 
 ### 2. Provider Adapters (ADR-011, 012, 013)
