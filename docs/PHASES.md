@@ -118,7 +118,9 @@ Milestones
 - M6.2 Latency benchmark for REQ-GW-04. (`bench/latency.py`, run in CI; ADR-030.)
 - M6.3 Docker image, Postgres migration, hosted vector backend, `release.yml` deploy workflow (registry/host chosen here, recorded as an ADR). (GHCR image, `docker-compose.yml` with Postgres, `pytest -m postgres`; publish only, ADR-031.)
 - M6.4 Write-up with real savings numbers from running against own agents. (`docs/SAVINGS.md`, from `python -m bench.agents` against live Gemini; ADR-032.)
+- M6.6 Gemini tool segments: one segment per function declaration, so a reshuffled declaration list is `TOOL_REORDER` (SAVINGS.md finding 3). (ADR-035.)
 - M6.7 Hardening before G6: retention job, upstream URL validation (REQ-SEC-03), log redaction filter. (ADR-033.)
+- G6 passed 2026-12-05 (`reviews/phase-6-gate.md`).
 
 Gate G6
 - Commands: standard + `pytest -m corpus` + `python bench/latency.py --assert-p95-ms 15`

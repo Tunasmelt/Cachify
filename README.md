@@ -239,7 +239,7 @@ phase (`reviews/`). 23 of 29 milestones are done.
 | 3 | Classification of every request (HEALTHY / BUST / TTL_EXPIRED / ...), diagnosis rules, CLI | Done (gate: pass) |
 | 4 | Semantic response cache (embeddings, vector store, SSE replay, expiry) | Done (gate: pass) |
 | 5 | Admin API, dashboard, OpenAI Responses and Gemini adapters | Done (gate: pass) |
-| 6 | Bust-trace corpus, latency benchmark, Docker and deploy | In progress (M6.1 to M6.4 done; G6 next) |
+| 6 | Bust-trace corpus, latency benchmark, Docker and deploy | Done (G6 passed) |
 
 ## Development
 
