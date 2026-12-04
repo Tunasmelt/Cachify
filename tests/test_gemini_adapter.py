@@ -148,6 +148,97 @@ def test_snake_case_system_instruction() -> None:
     assert [(s.kind, s.role) for s in request.segments] == [(SegmentKind.SYSTEM, "system")]
 
 
+# --- tool segments (ADR-034) -------------------------------------------------------------------
+
+DECLARATIONS_BODY = (
+    b'{"tools": [ {"functionDeclarations" : [\n'
+    b'  {"name": "read_file", "parameters": {"type": "object"}},\n'
+    b'  {"name":"search",  "description":"Grep \\u00e9"},\n'
+    b'  {"name": "list_dir"}\n'
+    b"] } ],\n"
+    b' "contents": [{"role": "user", "parts": [{"text": "Hi"}]}]}'
+)
+
+
+def tool_raws(body: bytes | dict[str, object]) -> list[bytes]:
+    return [s.raw for s in parse(body).segments if s.kind is SegmentKind.TOOL]
+
+
+def test_each_function_declaration_is_a_byte_exact_segment() -> None:
+    request = parse(DECLARATIONS_BODY)
+    assert [(s.kind, s.idx) for s in request.segments] == [
+        (SegmentKind.TOOL, 0),
+        (SegmentKind.TOOL, 1),
+        (SegmentKind.TOOL, 2),
+        (SegmentKind.MESSAGE, 3),
+    ]
+    assert tool_raws(DECLARATIONS_BODY) == [
+        b'{"name": "read_file", "parameters": {"type": "object"}}',
+        b'{"name":"search",  "description":"Grep \\u00e9"}',
+        b'{"name": "list_dir"}',
+    ]
+
+
+def test_non_ascii_declarations_keep_their_utf8_bytes() -> None:
+    raw = '{"tools":[{"function_declarations":[{"name":"a","description":"café"},{"name":"b"}]}]}'
+    first = '{"name":"a","description":"café"}'.encode()
+    assert tool_raws(raw.encode()) == [first, b'{"name":"b"}']
+
+
+def test_several_entries_and_non_function_tools_keep_wire_order() -> None:
+    raw = (
+        b'{"tools":[{"functionDeclarations":[{"name":"a"},{"name":"b"}]},'
+        b'{"googleSearch":{}},{"codeExecution":{}},'
+        b'{"function_declarations":[{"name":"c"}]},{"urlContext":{}}],"contents":[]}'
+    )
+    assert tool_raws(raw) == [
+        b'{"name":"a"}',
+        b'{"name":"b"}',
+        b'{"googleSearch":{}}',
+        b'{"codeExecution":{}}',
+        b'{"name":"c"}',
+        b'{"urlContext":{}}',
+    ]
+
+
+@pytest.mark.parametrize(
+    "tool",
+    [
+        {"functionDeclarations": []},
+        {"functionDeclarations": [{"name": "a"}], "googleSearch": {}},
+        {"functionDeclarations": {"name": "a"}},
+        {},
+        "googleSearch",
+    ],
+)
+def test_other_tools_entries_stay_one_segment(tool: object) -> None:
+    assert tool_raws({"tools": [tool], "contents": []}) == [json.dumps(tool).encode()]
+
+
+def test_reordered_declarations_are_reordered_segments() -> None:
+    def body(names: list[str]) -> dict[str, object]:
+        declarations = [{"name": name} for name in names]
+        return {"tools": [{"functionDeclarations": declarations}], "contents": []}
+
+    before = tool_raws(body(["a", "b", "c"]))
+    after = tool_raws(body(["c", "a", "b"]))
+    assert after != before and sorted(after) == sorted(before)
+
+
+def test_declaration_order_shapes_the_fingerprint_but_grouping_does_not() -> None:
+    turn = [{"role": "user", "parts": [{"text": "Q"}]}]
+    a, b = {"name": "a"}, {"name": "b"}
+    one_entry = key({"tools": [{"functionDeclarations": [a, b]}], "contents": turn})
+    two_entries = key(
+        {"tools": [{"functionDeclarations": [a]}, {"functionDeclarations": [b]}], "contents": turn}
+    )
+    reordered = key({"tools": [{"functionDeclarations": [b, a]}], "contents": turn})
+    assert isinstance(one_entry, SemanticKey) and isinstance(two_entries, SemanticKey)
+    assert isinstance(reordered, SemanticKey)
+    assert one_entry.scope == two_entries.scope
+    assert one_entry.fingerprint != reordered.fingerprint
+
+
 @pytest.mark.parametrize(
     ("body", "route"),
     [

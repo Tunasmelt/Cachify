@@ -758,6 +758,62 @@ def counter_in_last_turn() -> Scenario:
     )
 
 
+TUTOR_TOOLS: list[Json] = [
+    {
+        "name": "check_answer",
+        "description": "Check a proposed solution by substitution.",
+        "parameters": {
+            "type": "object",
+            "properties": {"equation": {"type": "string"}, "value": {"type": "number"}},
+            "required": ["equation", "value"],
+        },
+    },
+    {
+        "name": "show_hint",
+        "description": "Show the next hint for the current exercise.",
+        "parameters": {"type": "object", "properties": {"level": {"type": "integer"}}},
+    },
+    {
+        "name": "plot_line",
+        "description": "Plot y = ax + b for the learner.",
+        "parameters": {
+            "type": "object",
+            "properties": {"a": {"type": "number"}, "b": {"type": "number"}},
+        },
+    },
+]
+
+
+def declaration_shuffle() -> Scenario:
+    """Function declarations are rebuilt from a dict per call and come out in another order.
+
+    The client sends one ``tools`` entry holding every declaration, as most Gemini SDKs do; each
+    declaration is its own segment (ADR-034), so the move is recognized as a reorder.
+    """
+    orders = [
+        TUTOR_TOOLS,
+        [TUTOR_TOOLS[2], TUTOR_TOOLS[0], TUTOR_TOOLS[1]],
+        [TUTOR_TOOLS[1], TUTOR_TOOLS[2], TUTOR_TOOLS[0]],
+    ]
+
+    def body(n: int) -> Json:
+        return {"tools": [{"functionDeclarations": orders[n - 1]}], **tutor(n)}
+
+    s = "declarations"
+    lines = [
+        line(0, s, GEMINI, body(1), usage(5400, 0), "COLD_START", model=GEMINI_MODEL),
+        line(20, s, GEMINI, body(2), usage(5460, 0), "BUST", "TOOL_REORDER", model=GEMINI_MODEL),
+        line(40, s, GEMINI, body(3), usage(5520, 0), "BUST", "TOOL_REORDER", model=GEMINI_MODEL),
+    ]
+    return Scenario(
+        "declaration_shuffle",
+        "function declarations are emitted in a different order on every call",
+        GEMINI,
+        frozenset({"TOOL_REORDER"}),
+        lines,
+    )
+
+
 SCENARIOS: tuple[Scenario, ...] = (
     clock_in_system(),
     clock_in_last_turn(),
@@ -775,6 +831,7 @@ SCENARIOS: tuple[Scenario, ...] = (
     turn_counter_in_system(),
     date_in_system(),
     counter_in_last_turn(),
+    declaration_shuffle(),
 )
 
 

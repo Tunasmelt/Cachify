@@ -7,6 +7,11 @@ send header names that start with a colon, so these values only ever come from t
 The body carries ``tools``, ``systemInstruction`` and ``contents`` (roles ``user`` and
 ``model``, each with ``parts``). Caching is implicit and prefix-based on Gemini 2.5 and later.
 
+Tool segments (ADR-034, amending ADR-027): a ``tools`` entry that holds only function
+declarations gets one segment per declaration, so reordering declarations inside one entry is a
+``TOOL_REORDER``. Any other entry (``googleSearch``, ``codeExecution``, or declarations mixed
+with other keys) stays one segment. Every segment is still a byte-exact slice of the body.
+
 Usage (verified 2026-12-04, docs/API.md): ``promptTokenCount`` is the whole prompt including
 ``cachedContentTokenCount``. Protobuf JSON omits zero counts, so a missing cached count means
 no cache read, not an unknown one. Canonical ``input_tokens`` (ADR-016) is uncached input:
@@ -19,7 +24,7 @@ from collections.abc import Mapping
 from pcg.adapters import types as t
 from pcg.adapters.base import ProviderAdapter
 from pcg.config import WireFormat
-from pcg.segmenter import array_element_spans, load_object, slice_bytes
+from pcg.segmenter import Span, array_element_spans, load_object, slice_bytes, top_level_spans
 
 MODEL_HEADER = ":model"
 STREAM_HEADER = ":stream"
@@ -34,6 +39,7 @@ _DEFAULT_TTL_S = 300
 _ROLES = frozenset({"user", "model"})
 # Keys a text part may carry besides its text.
 _TEXT_PART_EXTRAS = frozenset({"thoughtSignature", "thought_signature"})
+_DECLARATION_KEYS = ("functionDeclarations", "function_declarations")
 
 
 def min_cacheable_tokens(model: str) -> int:
@@ -48,6 +54,26 @@ def _count(usage: Mapping[str, object], field: str, *, required: bool = False) -
     if type(value) is not int or value < 0:
         raise ValueError(f"usageMetadata.{field} must be a non-negative integer")
     return value
+
+
+def tool_spans(text: str, tool: object, span: Span) -> list[Span]:
+    """Spans of the segments one ``tools`` entry becomes (ADR-034).
+
+    An entry whose only key is a non-empty ``functionDeclarations`` (or snake_case) list yields
+    one span per declaration; any other entry yields its own span.
+    """
+    if not isinstance(tool, dict) or len(tool) != 1:
+        return [span]
+    key = next(iter(tool))
+    declarations = tool[key]
+    if key not in _DECLARATION_KEYS or not isinstance(declarations, list) or not declarations:
+        return [span]
+    start = span[0]
+    inner = top_level_spans(text[start : span[1]])[key]
+    elements = array_element_spans(text, (start + inner[0], start + inner[1]))
+    if len(elements) != len(declarations):
+        raise ValueError("tools entry spans do not match its declarations")
+    return elements
 
 
 def answer_problem(body: Mapping[str, object]) -> str | None:
@@ -109,10 +135,11 @@ class GeminiAdapter(ProviderAdapter):
         tools = data.get("tools", [])
         if not isinstance(tools, list):
             raise ValueError("tools must be a list")
-        if tools:
+        entry_spans = array_element_spans(text, spans["tools"]) if tools else []
+        for tool, entry_span in zip(tools, entry_spans, strict=True):
             parts.extend(
                 (t.SegmentKind.TOOL, None, slice_bytes(text, span))
-                for span in array_element_spans(text, spans["tools"])
+                for span in tool_spans(text, tool, entry_span)
             )
         for key in ("systemInstruction", "system_instruction"):
             system = data.get(key)

@@ -83,10 +83,11 @@ with many exact repeats (retries, a dashboard's fixed prompts, popular questions
    predecessors never had a read, so its 27 busts report 0 tokens lost, even though about 60% of
    each prompt could have been cached (as the fixed run shows). A better estimate is the length of
    the prefix the requests shared before the divergence.
-3. **Open: Gemini tool reorders are not diagnosed as `TOOL_REORDER`.** The Gemini adapter makes one
-   segment per `tools` entry, and most clients send one entry holding every declaration, so a
-   reorder looks like any other edit to that segment. Segmenting each function declaration would
-   allow the precise diagnosis.
+3. **Fixed: Gemini tool reorders were not diagnosed as `TOOL_REORDER`.** The Gemini adapter made
+   one segment per `tools` entry, and most clients send one entry holding every declaration, so a
+   reorder looked like any other edit to that segment. Each function declaration is now its own
+   segment, so the reorder is diagnosed `TOOL_REORDER` (ADR-034; corpus scenario
+   `declaration_shuffle`). The figures above are from the run before this fix.
 4. **Noted: retries count as semantic lookups.** A call the provider rejected (429, 503) is
    recorded with its semantic outcome, so `/pcg/metrics` showed 32 lookups for 30 questions.
 
