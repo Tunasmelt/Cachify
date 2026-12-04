@@ -44,9 +44,10 @@ def build_record(
     usage: Usage | None,
     latency_ms: float,
     log_mode: str,
+    record_id: str | None = None,
 ) -> RequestRecord:
     return RequestRecord(
-        id=str(uuid4()),
+        id=record_id or str(uuid4()),
         created_at=datetime.now(UTC).isoformat(),
         tenant_hash=tenant_hash,
         session_id=session_id[:128] if session_id is not None else None,

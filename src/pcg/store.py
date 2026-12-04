@@ -47,8 +47,13 @@ requests = Table(
     Column("divergence_kind", Text, nullable=True),
     Column("classification", Text, nullable=True),
     Column("diagnosis", Text, nullable=True),
-    Column("semantic", Text, nullable=True),  # hit | miss; null when not looked up
+    # hit | miss | bypass | ineligible; null when the semantic cache is off
+    Column("semantic", Text, nullable=True),
     Column("similarity", Float, nullable=True),  # best score found, hit or miss
+    Column("fingerprint", Text, nullable=True),  # semantic context fingerprint (M5.1)
+    Column("semantic_entry_id", Text, nullable=True),  # the entry served, on hits only
+    Column("saved_input_tokens", Integer, nullable=True),  # on hits: the original call's prompt
+    Column("saved_output_tokens", Integer, nullable=True),  # on hits: its output
     Index("ix_requests_tenant_hash_created_at", "tenant_hash", "created_at"),
     Index("ix_requests_tenant_hash_session_id", "tenant_hash", "session_id", "created_at"),
 )
@@ -141,6 +146,10 @@ class RequestRecord:
     diagnosis: str | None = None
     semantic: str | None = None
     similarity: float | None = None
+    fingerprint: str | None = None
+    semantic_entry_id: str | None = None
+    saved_input_tokens: int | None = None
+    saved_output_tokens: int | None = None
 
 
 @dataclass(frozen=True)

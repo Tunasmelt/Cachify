@@ -144,6 +144,8 @@ Diagnosis for BUST (REQ-BD-07, M3.2, `pcg/diagnose.py`) runs at insert time behi
 
 ### 10. CLI (Phase 3) and Dashboard (Phase 5)
 - CLI (M3.3, `pcg/cli.py`, `pcg/reporting.py`): `pcg serve` (binds `127.0.0.1:8080` by default), `pcg report [--session X] [--since 1h] [--usd-per-mtok N] [--json]` (per-session request count, token-weighted hit ratio = cache read / (uncached + write + read) over rows with a known read, busts, tokens lost, class counts, UNEXPLAINED rate, busts by diagnosis), `pcg busts [--since 24h] [--session X] [--limit 50] [--json]`. Both open the database read-only (SQLite `mode=ro`, Postgres read-only transactions) and never migrate or create it. Excerpts past `expires_at` are hidden, and control characters are escaped before printing. `pcg report --fixture trace.jsonl` replays a JSONL trace (`pcg/replay.py`) through the real analysis path into a temporary database, with default settings and `full` log mode, and exits 1 if a line's `expect` fails.
+- Admin API (M5.1, `pcg/admin.py`, `pcg/observe.py`; REQ-OBS-01, REQ-OBS-02, REQ-SEC-01; ADR-024): `GET /pcg/requests` (filters: since, tenant, session, classification, diagnosis, semantic), `GET /pcg/requests/{id}` (with segment hashes and its bust event), `GET /pcg/busts`, `GET /pcg/metrics` (provider cache hit ratio over rows with a known read; semantic hit ratio = hits / (hits + misses); tokens saved; busts by diagnosis; USD savings only from prices the caller passes). Listings are newest first with keyset cursors on `(created_at, id)`. All read-only, run in a worker thread, behind the admin token, which is checked before any parameter. Bust excerpts are returned only until they expire; nothing else carries text. API.md's admin section is generated from the OpenAPI schema (`pcg/apidoc.py`).
+- Response headers (M5.1): `x-pcg-request-id` is the record id, chosen before the upstream call; `x-pcg-semantic` is `hit|miss|bypass|ineligible` whenever the semantic cache is on, and the same value is stored in `requests.semantic`.
 - Dashboard: Next.js reading the admin API.
 
 ## Data model
@@ -156,8 +158,9 @@ requests(
   divergence_index null, divergence_kind null (none|append|truncated|serialization|content),
   classification, diagnosis null,
   input_tokens, cache_write_tokens null, cache_read_tokens null, output_tokens,
-  latency_ms, upstream_status, semantic_result (hit|miss|bypass|ineligible),
-  semantic_score null, log_mode, body_ref null
+  latency_ms, upstream_status, semantic (hit|miss|bypass|ineligible) null,
+  similarity null, fingerprint null, semantic_entry_id null,
+  saved_input_tokens null, saved_output_tokens null, log_mode, body_ref null
 )
 segments(
   request_id fk, idx, kind (tool|system|message), role null,
@@ -180,7 +183,7 @@ bodies(
 
 Vector entries live in the vector backend, not the relational store (M4.2).
 
-Built so far: `requests` (with `classification`, `diagnosis`, and since M4.4 `semantic` (`hit` | `miss` | NULL when not looked up) and `similarity`), `segments`, `bust_events` (with `created_at` and `expires_at`; `segment_idx` is NULL for a model change) and `semantic_responses` (the ResponseStore, in place of the planned `cache_entries`), via Alembic migrations 0001-0007. `bodies` is planned. The `requests` table is defined twice (SQLAlchemy Table and migration 0001); see ADR-015.
+Built so far: `requests` (with `classification`, `diagnosis`, since M4.4 `semantic` and `similarity`, and since M5.1 `fingerprint`, `semantic_entry_id` and `saved_input_tokens` / `saved_output_tokens`; `semantic` is `hit` | `miss` | `bypass` | `ineligible`, NULL when the semantic cache is off), `segments`, `bust_events` (with `created_at` and `expires_at`; `segment_idx` is NULL for a model change) and `semantic_responses` (the ResponseStore, in place of the planned `cache_entries`), via Alembic migrations 0001-0009. `bodies` is planned. The `requests` table is defined twice (SQLAlchemy Table and migration 0001); see ADR-015.
 
 Access control: single-tenant deployment in v1. No Supabase/RLS (ADR-007). Admin API protected by gateway token; every query filters by tenant_hash where applicable.
 

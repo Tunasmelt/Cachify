@@ -52,8 +52,9 @@ Cachify has two components behind one proxy:
 | Classification of each request (HEALTHY, COLD_START, TTL_EXPIRED, BELOW_MIN_LENGTH, BUST, UNEXPLAINED, NOT_REPORTED) | Working |
 | Bust diagnosis (why it busted) and readable diff excerpts (`full` log mode only) | Working |
 | `pcg serve`, `pcg report`, `pcg busts` CLI | Working |
-| Semantic cache with replay (JSON and SSE) | Planned (Phase 4) |
-| Admin API, dashboard, OpenAI Responses and Gemini adapters | Planned (Phase 5) |
+| Semantic response cache (opt-in) with JSON and SSE replay, expiry, invalidation | Working |
+| Admin API: request records, busts, metrics, cache invalidation | Working |
+| Dashboard, OpenAI Responses and Gemini adapters | Planned (Phase 5) |
 
 ## Quick start
 
@@ -156,6 +157,16 @@ segment changes request after request), `HISTORY_REWRITE` and `PREFIX_EDIT`. Exc
 `full` log mode and are hidden once they pass `PCG_BODY_RETENTION_H`. The trace format is described
 in `src/pcg/replay.py`.
 
+The same data is served over HTTP by the admin API (bearer `PCG_ADMIN_TOKEN`, at least 16
+characters; see [API.md](docs/API.md)). Every proxied response carries `x-pcg-request-id`, the id
+of its record:
+
+```sh
+curl -H "authorization: Bearer $PCG_ADMIN_TOKEN" 'localhost:8080/pcg/requests?since=1h&limit=20'
+curl -H "authorization: Bearer $PCG_ADMIN_TOKEN" localhost:8080/pcg/requests/<x-pcg-request-id>
+curl -H "authorization: Bearer $PCG_ADMIN_TOKEN" 'localhost:8080/pcg/metrics?since=24h&input_usd_per_mtok=3&cache_read_usd_per_mtok=0.3&output_usd_per_mtok=15'
+```
+
 Token usage is normalized across providers: `input_tokens` always means **uncached** input
 ([ADR-016](docs/DECISIONS.md)). Cache fields the provider does not report are stored as `NULL`
 (unknown), not zero.
@@ -180,7 +191,7 @@ admin token) are reserved for later phases. The full table is in
 ## Roadmap
 
 Delivery is one milestone per branch and pull request, with a written gate review at the end of each
-phase (`reviews/`). 15 of 28 milestones are done.
+phase (`reviews/`). 22 of 29 milestones are done.
 
 | Phase | Scope | Status |
 |---|---|---|
@@ -188,8 +199,8 @@ phase (`reviews/`). 15 of 28 milestones are done.
 | 1 | Passthrough proxy: Anthropic, streaming, request records, fail-open | Done (gate: conditional, live check pending) |
 | 2 | Segmentation, lineage, first-divergence diff, openai-chat adapter | Done (gate: conditional; diff excerpt since delivered in M3.2) |
 | 3 | Classification of every request (HEALTHY / BUST / TTL_EXPIRED / ...), diagnosis rules, CLI | Done (gate: pass) |
-| 4 | Semantic response cache (embeddings, vector store, SSE replay, expiry) | Planned |
-| 5 | Admin API, dashboard, OpenAI Responses and Gemini adapters | Planned |
+| 4 | Semantic response cache (embeddings, vector store, SSE replay, expiry) | Done (gate: pass) |
+| 5 | Admin API, dashboard, OpenAI Responses and Gemini adapters | In progress (M5.1 admin API done) |
 | 6 | Bust-trace corpus, latency benchmark, Docker and deploy | Planned |
 
 ## Development
