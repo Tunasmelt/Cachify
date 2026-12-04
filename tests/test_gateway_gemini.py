@@ -1,6 +1,7 @@
 """The Gemini routes end to end: passthrough, records, and the semantic cache (M5.4)."""
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -275,3 +276,31 @@ def test_non_text_answers_are_never_cached(tmp_path: Path, name: str) -> None:
         ask(client, QUESTION)
         second = ask(client, QUESTION)
     assert second.headers["x-pcg-semantic"] == "miss" and len(seen) == 2
+
+
+def test_key_is_absent_from_db_logs_and_fixtures(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # SECURITY.md per-gate checklist, x-goog-api-key style (G6): plain and streamed requests,
+    # full log mode and the semantic cache on, so every table that can hold content is written.
+    caplog.set_level(logging.DEBUG)
+    db = tmp_path / "pcg.db"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "stream" in request.url.path:
+            return stream_handler(fixture_bytes("stream_plain.sse"))(request)  # type: ignore[no-any-return]
+        return httpx.Response(
+            200,
+            content=fixture_bytes("response_plain.json"),
+            headers={"content-type": "application/json"},
+        )
+
+    with client_for(handler, db, log_mode="full", semantic_cache=True) as client:
+        for path in (PLAIN_PATH, PLAIN_PATH, STREAM_PATH):
+            response = client.post(path, content=fixture_bytes("request_plain.json"), headers=AUTH)
+            assert response.status_code == 200
+
+    assert len(rows_at(db)) == 3
+    assert KEY.encode() not in db.read_bytes()
+    assert KEY not in caplog.text
+    assert not [p for p in FIXTURES.iterdir() if KEY.encode() in p.read_bytes()]
