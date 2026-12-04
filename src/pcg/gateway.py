@@ -118,18 +118,22 @@ async def _insert_record(
     texts: Sequence[str] | None = None,
     text_cache: SegmentTextCache | None = None,
 ) -> None:
-    await asyncio.to_thread(
-        insert_with_lineage,
-        store,
-        record,
-        segment_rows,
-        window_requests=window_requests,
-        window_s=window_s,
-        classify=classify,
-        volatile=volatile,
-        texts=texts,
-        text_cache=text_cache,
-    )
+
+    def write() -> None:
+        with store.write_lock:
+            insert_with_lineage(
+                store,
+                record,
+                segment_rows,
+                window_requests=window_requests,
+                window_s=window_s,
+                classify=classify,
+                volatile=volatile,
+                texts=texts,
+                text_cache=text_cache,
+            )
+
+    await asyncio.to_thread(write)
 
 
 async def _migrate_store(store: RequestStore) -> bool:

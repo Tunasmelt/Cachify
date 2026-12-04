@@ -1,6 +1,8 @@
 from collections.abc import Sequence
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 from sqlalchemy import (
@@ -13,9 +15,11 @@ from sqlalchemy import (
     PrimaryKeyConstraint,
     Table,
     Text,
+    cast,
     create_engine,
     event,
     func,
+    literal,
     or_,
     select,
 )
@@ -213,13 +217,24 @@ class SegmentRow:
 
 
 def _sqlite_wal(dbapi_connection: Any, connection_record: object) -> None:
-    """WAL journal for file databases (in-memory ones keep their own mode)."""
+    """WAL journal for file databases (in-memory ones keep their own mode). With WAL,
+    ``synchronous=NORMAL`` skips the fsync on each commit: records survive an app crash and
+    only a power loss can drop the last few, which suits request telemetry."""
     del connection_record
     cursor = dbapi_connection.cursor()
     try:
         cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA synchronous=NORMAL")
     finally:
         cursor.close()
+
+
+def _ordered_hashes(joined: str | None) -> list[str]:
+    """``"idx:hash,idx:hash,..."`` in any order, back to hashes ordered by index."""
+    if not joined:
+        return []
+    pairs = (item.split(":", 1) for item in joined.split(","))
+    return [raw_hash for _, raw_hash in sorted((int(idx), raw_hash) for idx, raw_hash in pairs)]
 
 
 class RequestStore:
@@ -233,6 +248,9 @@ class RequestStore:
         )
         self.db_url = db_url
         self.engine: Engine = create_engine(db_url, connect_args=connect_args)
+        # SQLite has one writer at a time: record writes queue here, in Python, instead of
+        # each holding a pooled connection while waiting for the database lock (ADR-030).
+        self.write_lock: AbstractContextManager[object] = Lock() if sqlite else nullcontext()
         if sqlite:
             event.listen(self.engine, "connect", _sqlite_wal)
 
@@ -296,14 +314,18 @@ class RequestStore:
             ids: list[str] = list(connection.scalars(recent))
             if not ids:
                 return []
-            rows = connection.execute(
-                select(segments.c.request_id, segments.c.raw_hash)
-                .where(segments.c.request_id.in_(ids))
-                .order_by(segments.c.request_id, segments.c.idx)
+            # One row per request, not one per segment: this runs on every record write, and
+            # each fetched row releases and re-takes the GIL, which a busy event loop makes
+            # slow (ADR-030). Each hash carries its index, so the aggregate's order is irrelevant.
+            tagged = func.aggregate_strings(
+                cast(segments.c.idx, Text) + literal(":") + segments.c.raw_hash, ","
             )
-            by_request: dict[str, list[str]] = {}
-            for request_id, raw_hash in rows:
-                by_request.setdefault(request_id, []).append(raw_hash)
+            rows = connection.execute(
+                select(segments.c.request_id, tagged)
+                .where(segments.c.request_id.in_(ids))
+                .group_by(segments.c.request_id)
+            )
+            by_request = {request_id: _ordered_hashes(joined) for request_id, joined in rows}
         return [(request_id, by_request.get(request_id, [])) for request_id in ids]
 
     def segment_hashes(self, request_id: str) -> list[tuple[str, str]]:

@@ -21,7 +21,7 @@ from bench import latency
 from pcg.config import Settings
 from pcg.failopen import analysis_errors
 from pcg.gateway import create_app
-from pcg.store import RequestStore, requests
+from pcg.store import RequestStore, _ordered_hashes, requests
 
 FIXTURES = Path(__file__).parent / "fixtures" / "anthropic"
 SALT = "t" * 32
@@ -164,3 +164,43 @@ def test_sqlite_store_uses_wal_and_waits_for_the_lock(tmp_path: Path) -> None:
             assert connection.execute(text("PRAGMA busy_timeout")).scalar() == 30000
     finally:
         store.dispose()
+
+
+def test_segment_hashes_come_back_in_index_order_from_one_row_per_request(
+    tmp_path: Path,
+) -> None:
+    # ADR-030: recent_segment_hashes aggregates in SQL; order is restored from the index.
+    assert _ordered_hashes("10:k,2:c,0:a,1:b") == ["a", "b", "c", "k"]
+    assert _ordered_hashes(None) == [] and _ordered_hashes("") == []
+
+    from pcg.records import build_record, tenant_hash_for
+    from pcg.store import SegmentRow
+
+    store = RequestStore(f"sqlite:///{(tmp_path / 'agg.db').as_posix()}")
+    try:
+        store.migrate(quiet=True)
+        record = build_record(
+            tenant_hash=tenant_hash_for(b"s" * 32, "k"),
+            session_id=None,
+            upstream="u",
+            wire_format="anthropic-messages",
+            cache_mode="explicit_breakpoint",
+            model="m",
+            stream=False,
+            upstream_status=200,
+            complete=None,
+            truncated=False,
+            usage=None,
+            latency_ms=1.0,
+            log_mode="hash",
+        )
+        hashes = [f"h{i:02d}" for i in range(12)]
+        rows = [
+            SegmentRow(record.id, idx, "message", "user", raw, f"c{idx}", 10, False)
+            for idx, raw in reversed(list(enumerate(hashes)))
+        ]
+        store.insert(record, rows)
+        found = store.recent_segment_hashes(record.tenant_hash, "m", "2000-01-01", 50)
+    finally:
+        store.dispose()
+    assert found == [(record.id, hashes)]

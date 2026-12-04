@@ -32,6 +32,7 @@ import math
 import os
 import socket
 import statistics
+import subprocess
 import sys
 import tempfile
 import threading
@@ -65,17 +66,12 @@ EMBED_DIM = 384
 
 
 class Clock:
-    """Upstream and embedding time spent on the request in flight (requests are sequential)."""
+    """Upstream and embedding durations, one per request in arrival order. Requests are
+    sequential, and both finish before the gateway sends the response's last byte."""
 
     def __init__(self) -> None:
-        self.upstream_s = 0.0
-        self.embed_s = 0.0
-        self.upstream_calls = 0
-
-    def reset(self) -> None:
-        self.upstream_s = 0.0
-        self.embed_s = 0.0
-        self.upstream_calls = 0
+        self.upstream_s: list[float] = []
+        self.embed_s: list[float] = []
 
 
 class TimedStream(httpx.AsyncByteStream):
@@ -88,7 +84,7 @@ class TimedStream(httpx.AsyncByteStream):
     def _finish(self) -> None:
         if not self._done:
             self._done = True
-            self._clock.upstream_s += time.perf_counter() - self._started
+            self._clock.upstream_s.append(time.perf_counter() - self._started)
 
     async def __aiter__(self) -> AsyncIterator[bytes]:
         async for chunk in self._inner:
@@ -109,8 +105,15 @@ class TimedTransport(httpx.AsyncBaseTransport):
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         started = time.perf_counter()
-        self._clock.upstream_calls += 1
         response = await self._inner.handle_async_request(request)
+        try:
+            response.content  # noqa: B018 - only asks whether the body is already read
+        except httpx.ResponseNotRead:
+            pass
+        else:
+            # A mock transport returns the body already read: the upstream call is over.
+            self._clock.upstream_s.append(time.perf_counter() - started)
+            return response
         stream = response.stream
         if not isinstance(stream, httpx.AsyncByteStream):
             raise TypeError("upstream response stream is not async")
@@ -141,7 +144,7 @@ class HashingEmbedder:
                 ] += 1
             norm = math.sqrt(sum(v * v for v in vector)) or 1.0
             vectors.append([v / norm for v in vector])
-        self._clock.embed_s += time.perf_counter() - started
+        self._clock.embed_s.append(time.perf_counter() - started)
         return vectors
 
 
@@ -351,6 +354,9 @@ def served(app: Any, shutdown_s: float = 60) -> Iterator[int]:
     port. On exit the server shuts down (running the app's lifespan shutdown) before returning."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    # As uvicorn does for a socket it binds itself: accepted connections inherit it on Linux.
+    # Without it, Nagle and delayed ACKs add about 40 ms to every keep-alive request.
+    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     sock.bind(("127.0.0.1", 0))
     config = uvicorn.Config(app, log_level="warning", access_log=False, lifespan="on")
     server = uvicorn.Server(config)
@@ -399,40 +405,62 @@ class Result:
         return {k: round(v, 3) if isinstance(v, float) else v for k, v in self.__dict__.items()}
 
 
+def client_run(port: int, scenario_name: str, live: bool, total: int) -> dict[str, Any]:
+    """The client side, in its own process: send ``total`` requests one at a time and time each
+    from send to last byte. Running in its own process keeps the client's CPU and GIL use out
+    of the gateway's process, as with a real client."""
+    scenario = next(s for s in SCENARIOS if s.name == scenario_name)
+    path, headers = route(scenario, live)
+    totals: list[float] = []
+    sizes: list[int] = []
+    with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=120) as client:
+        for _ in range(total):
+            body = json.dumps(body_for(scenario, uuid.uuid4().hex, live)).encode()
+            started = time.perf_counter()
+            with client.stream(
+                "POST", path, content=body, headers={**headers, "content-type": "application/json"}
+            ) as response:
+                for _ in response.iter_bytes():
+                    pass
+            totals.append(time.perf_counter() - started)
+            sizes.append(len(body))
+            if response.status_code != 200:
+                return {"error": f"{scenario.name}: gateway answered {response.status_code}"}
+    return {"totals": totals, "sizes": sizes}
+
+
 def run_scenario(scenario: Scenario, count: int, warmup: int, live: bool) -> Result:
     clock = Clock()
-    path, headers = route(scenario, live)
-    overheads: list[float] = []
-    upstreams: list[float] = []
-    sizes: list[int] = []
+    total = warmup + count
     with tempfile.TemporaryDirectory(prefix="pcg-bench-") as directory:
         db_path = Path(directory) / "bench.db"
-        with (
-            served(gateway_app(scenario, live, clock, db_path)) as port,
-            httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=120) as client,
-        ):
-            for index in range(warmup + count):
-                body = json.dumps(body_for(scenario, uuid.uuid4().hex, live)).encode()
-                clock.reset()
-                started = time.perf_counter()
-                with client.stream(
-                    "POST",
-                    path,
-                    content=body,
-                    headers={**headers, "content-type": "application/json"},
-                ) as response:
-                    for _ in response.iter_bytes():
-                        pass
-                total = time.perf_counter() - started
-                if response.status_code != 200:
-                    raise RuntimeError(f"{scenario.name}: gateway answered {response.status_code}")
-                if clock.upstream_calls != 1:
-                    raise RuntimeError(f"{scenario.name}: expected one upstream call")
-                if index < warmup:
-                    continue
-                overheads.append((total - clock.upstream_s - clock.embed_s) * 1000)
-                upstreams.append(clock.upstream_s * 1000)
-                sizes.append(len(body))
+        with served(gateway_app(scenario, live, clock, db_path)) as port:
+            config = json.dumps({"port": port, "scenario": scenario.name, "live": live, "n": total})
+            # Our own interpreter running this file; the config is built above, not user input.
+            process = subprocess.run(  # noqa: S603
+                [sys.executable, str(Path(__file__).resolve()), "--client", config],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+    try:
+        report = json.loads(process.stdout.strip().splitlines()[-1])
+    except (IndexError, json.JSONDecodeError) as error:
+        raise RuntimeError(f"{scenario.name}: client failed: {process.stderr[-500:]}") from error
+    if "error" in report:
+        raise RuntimeError(report["error"])
+    if len(clock.upstream_s) != total:
+        raise RuntimeError(
+            f"{scenario.name}: expected one upstream call per request,"
+            f" got {len(clock.upstream_s)} for {total}"
+        )
+    embeds = clock.embed_s if scenario.semantic else [0.0] * total
+    if len(embeds) != total:
+        raise RuntimeError(f"{scenario.name}: expected one embedding per request")
+    pairs = list(zip(report["totals"], clock.upstream_s, embeds, report["sizes"], strict=True))
+    measured = pairs[warmup:]
+    overheads = [(t - up - emb) * 1000 for t, up, emb, _ in measured]
+    upstreams = [up * 1000 for _, up, _, _ in measured]
     return Result(
         scenario=scenario.name,
         requests=count,
@@ -442,11 +470,17 @@ def run_scenario(scenario: Scenario, count: int, warmup: int, live: bool) -> Res
         max_ms=max(overheads),
         mean_ms=statistics.fmean(overheads),
         upstream_p50_ms=percentile(upstreams, 50),
-        body_kb=statistics.fmean(sizes) / 1024,
+        body_kb=statistics.fmean(size for _, _, _, size in measured) / 1024,
     )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["--client"]:  # internal: the client process of run_scenario
+        config = json.loads(argv[1])
+        report = client_run(config["port"], config["scenario"], config["live"], config["n"])
+        print(json.dumps(report))
+        return 0
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--requests", type=int, default=300, help="measured requests per scenario")
     parser.add_argument("--warmup", type=int, default=30, help="unmeasured requests first")
