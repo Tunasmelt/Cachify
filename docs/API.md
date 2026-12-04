@@ -8,7 +8,7 @@ updated: 2026-11-03
 # API
 
 ## Own API
-Generated from OpenAPI (`/openapi.json`) once Phase 5 lands. Until then, this is the planned surface. **Implemented today (Phase 4, M4.6):** `POST /v1/messages`, `POST /v1/chat/completions`, their `/u/{upstream}/` forms, the request headers `x-pcg-upstream`, `x-pcg-session`, `x-pcg-cache: bypass`, `x-pcg-semantic`, `x-pcg-tags` and `x-pcg-log`, the response headers `x-pcg-semantic: hit` and `x-pcg-semantic-score` (sent on semantic hits only), and the admin routes `GET /pcg/health` and `POST /pcg/cache/invalidate`. Everything else below (other proxy routes, `x-pcg-request-id`, the `miss|bypass|ineligible` values and the other admin routes) is not built yet.
+The admin section below is generated from OpenAPI (`python -m pcg.apidoc`; a test fails when it is stale). **Implemented today (Phase 5, M5.1):** `POST /v1/messages`, `POST /v1/chat/completions`, their `/u/{upstream}/` forms, the request headers `x-pcg-upstream`, `x-pcg-session`, `x-pcg-cache: bypass`, `x-pcg-semantic`, `x-pcg-tags` and `x-pcg-log`, the response headers `x-pcg-request-id`, `x-pcg-semantic` and `x-pcg-semantic-score`, and every admin route below. Not built yet: the `/v1/responses` and Gemini proxy routes (Phase 5).
 
 ### Proxy
 | Method | Path | Auth | Notes |
@@ -29,8 +29,8 @@ Request headers (optional):
 - `x-pcg-tags: a,b`: tags on any cache entry written. Each tag: 1 to 64 of `A-Z a-z 0-9 _ . : -`, starting with a letter or digit; at most 16. An invalid value skips the semantic cache for that request.
 
 Response headers:
-- `x-pcg-request-id`
-- `x-pcg-semantic: hit|miss|bypass|ineligible` (M4.4 sends `hit` only)
+- `x-pcg-request-id`: the id of this request's record (`GET /pcg/requests/{id}`). Sent whenever the request is recorded (`PCG_TENANT_HASH_SALT` set and the body parsed), on every response after upstream selection, errors included.
+- `x-pcg-semantic`: sent whenever the semantic cache is on. `hit` (served from the cache), `miss` (looked up, nothing close enough, or the lookup failed), `bypass` (the client opted out with `x-pcg-cache`/`x-pcg-semantic: bypass` or `x-pcg-log: off`), `ineligible` (policy: temperature, several choices, invalid tags, a final turn that is not plain text, an unparsed body).
 - `x-pcg-semantic-score` (on hit, four decimals)
 
 A semantic hit is a `200` with the stored provider body, byte for byte (same `id` and `usage` as the original call, which are not what this call cost), or, when the client asked to stream, a stream synthesized in that wire format (Anthropic events; OpenAI chunks, with a usage chunk only when `stream_options.include_usage` is set, then `[DONE]`).
@@ -38,14 +38,272 @@ A semantic hit is a `200` with the stored provider body, byte for byte (same `id
 ### Admin (`PCG_ADMIN_TOKEN` bearer)
 Send `Authorization: Bearer <PCG_ADMIN_TOKEN>`. The token must be at least 16 characters; without one the admin routes answer `503` rather than run unauthenticated. Provider keys are never admin tokens.
 
-| Method | Path | Purpose |
+Errors from admin routes are JSON `{"error": ..., "details"?: [...]}`: `401` bad or missing token (with `www-authenticate: Bearer`), `503` no admin token configured, `409` the feature behind the route is off (request records, or the semantic cache), `404` unknown id, `422` invalid parameters or body. The token is checked before parameters are validated. Listings are newest first; pass `next_cursor` back as `cursor` for the next page.
+
+<!-- BEGIN GENERATED: admin API (python -m pcg.apidoc) -->
+
+#### `GET /pcg/busts`
+Bust events with their diagnosis, newest first.
+
+| Parameter | In | Type | Default | Description |
+|---|---|---|---|---|
+| `limit` | query | integer | `50` | Page size. (min 1, max 200) |
+| `cursor` | query | string or null |  | `next_cursor` from the previous page. |
+| `since` | query | string or null |  | `30m`, `1h`, `7d` or an ISO-8601 time (UTC if no offset). |
+| `tenant` | query | string or null |  | Only this tenant hash. |
+| `session` | query | string or null |  | Only this `x-pcg-session`. |
+| `diagnosis` | query | string or null |  | e.g. `VOLATILE_VALUE`. |
+
+Returns `BustPage`.
+
+#### `POST /pcg/cache/invalidate`
+Delete semantic cache entries matching every given selector.
+
+Body: JSON object, see `InvalidateRequest`.
+
+Returns `Deleted`.
+
+#### `GET /pcg/health`
+Liveness (no auth).
+
+Returns `Health`.
+
+#### `GET /pcg/metrics`
+Hit ratios, savings and busts by diagnosis.
+
+| Parameter | In | Type | Default | Description |
+|---|---|---|---|---|
+| `since` | query | string or null |  | `30m`, `1h`, `7d` or an ISO-8601 time (UTC if no offset). |
+| `tenant` | query | string or null |  | Only this tenant hash. |
+| `input_usd_per_mtok` | query | number or null |  | Uncached input price, USD per 1M tokens. |
+| `cache_read_usd_per_mtok` | query | number or null |  | Cache read price, USD per 1M tokens. |
+| `output_usd_per_mtok` | query | number or null |  | Output price, USD per 1M tokens. |
+
+Returns `Metrics`.
+
+#### `GET /pcg/requests`
+Request records, newest first.
+
+| Parameter | In | Type | Default | Description |
+|---|---|---|---|---|
+| `limit` | query | integer | `50` | Page size. (min 1, max 200) |
+| `cursor` | query | string or null |  | `next_cursor` from the previous page. |
+| `since` | query | string or null |  | `30m`, `1h`, `7d` or an ISO-8601 time (UTC if no offset). |
+| `tenant` | query | string or null |  | Only this tenant hash. |
+| `session` | query | string or null |  | Only this `x-pcg-session`. |
+| `classification` | query | string or null |  | e.g. `BUST`. |
+| `diagnosis` | query | string or null |  | e.g. `VOLATILE_VALUE`. |
+| `semantic` | query | string or null |  | hit \| miss \| bypass \| ineligible. |
+
+Returns `RequestPage`.
+
+#### `GET /pcg/requests/{request_id}`
+One request with its segment hashes and bust event.
+
+| Parameter | In | Type | Default | Description |
+|---|---|---|---|---|
+| `request_id` | path | string |  |  |
+
+Returns `RequestDetail`.
+
+### Admin models
+
+**`BustPage`**
+
+| Field | Type | Description |
 |---|---|---|
-| GET | `/pcg/health` | Liveness (no auth). |
-| GET | `/pcg/requests` | Paginated request records, filters: session, class, since. |
-| GET | `/pcg/requests/{id}` | Detail incl. segments and diff. |
-| GET | `/pcg/busts` | Bust events with diagnosis. |
-| GET | `/pcg/metrics` | Hit ratios, savings estimates. |
-| POST | `/pcg/cache/invalidate` | Body: `{fingerprint?, tags?, ids?}`, at least one. Deletes semantic entries matching every given selector (any of the tags, any of the ids), across tenants. `200 {"deleted": n}`; `401` bad or missing token; `409` semantic cache off; `422` invalid body; `503` no admin token configured. |
+| `items` | list of `BustListItem` |  |
+| `next_cursor` | string or null | Pass as `cursor` for the next (older) page. |
+
+**`BustListItem`**
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | string |  |
+| `request_id` | string |  |
+| `created_at` | string |  |
+| `segment_idx` | integer or null |  |
+| `diagnosis` | string |  |
+| `est_tokens_lost` | integer or null |  |
+| `diff_excerpt` | string or null | Only stored in `full` log mode; null once expired (PCG_BODY_RETENTION_H). |
+| `tenant_hash` | string |  |
+| `session_id` | string or null |  |
+| `model` | string |  |
+| `upstream` | string |  |
+
+**`InvalidateRequest`**: Entries matching every given selector are deleted: the fingerprint, any of the tags, any of the ids.
+
+| Field | Type | Description |
+|---|---|---|
+| `fingerprint` | string or null |  |
+| `tags` | list of string |  |
+| `ids` | list of string |  |
+
+**`Deleted`**
+
+| Field | Type | Description |
+|---|---|---|
+| `deleted` | integer | Semantic cache entries deleted. |
+
+**`Health`**
+
+| Field | Type | Description |
+|---|---|---|
+| `status` | string |  |
+
+**`Metrics`**
+
+| Field | Type | Description |
+|---|---|---|
+| `requests` | integer |  |
+| `classes` | map of integer |  |
+| `provider_cache` | `ProviderCacheMetrics` |  |
+| `semantic_cache` | `SemanticCacheMetrics` |  |
+| `busts` | `BustMetrics` |  |
+| `savings` | `Savings` or null | Only when all three prices are given. |
+
+**`ProviderCacheMetrics`**
+
+| Field | Type | Description |
+|---|---|---|
+| `prompt_tokens` | integer | Uncached + cache write + cache read, known reads only. |
+| `cache_read_tokens` | integer |  |
+| `cache_write_tokens` | integer |  |
+| `hit_ratio` | number or null | cache_read_tokens / prompt_tokens. |
+
+**`SemanticCacheMetrics`**
+
+| Field | Type | Description |
+|---|---|---|
+| `lookups` | integer |  |
+| `hits` | integer |  |
+| `misses` | integer |  |
+| `bypassed` | integer |  |
+| `ineligible` | integer |  |
+| `hit_ratio` | number or null | hits / lookups. |
+| `saved_input_tokens` | integer |  |
+| `saved_output_tokens` | integer |  |
+
+**`BustMetrics`**
+
+| Field | Type | Description |
+|---|---|---|
+| `count` | integer |  |
+| `est_tokens_lost` | integer |  |
+| `by_diagnosis` | map of integer |  |
+
+**`Savings`**
+
+| Field | Type | Description |
+|---|---|---|
+| `provider_cache_usd` | number | cache reads x (input price - read price). |
+| `semantic_cache_usd` | number | saved tokens at the input and output prices. |
+| `total_usd` | number |  |
+
+**`RequestPage`**
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | list of `RequestItem` |  |
+| `next_cursor` | string or null | Pass as `cursor` for the next (older) page. |
+
+**`RequestItem`**: One proxied request. Hashes, counts and labels only: never prompt or response text.
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | string | Also sent to the client as `x-pcg-request-id`. |
+| `created_at` | string | ISO-8601 UTC, when the response completed. |
+| `tenant_hash` | string | Salted hash of the client's provider key. |
+| `session_id` | string or null |  |
+| `upstream` | string |  |
+| `wire_format` | string |  |
+| `cache_mode` | string |  |
+| `model` | string |  |
+| `stream` | boolean |  |
+| `upstream_status` | integer or null | Null for semantic hits and network errors. |
+| `complete` | boolean or null |  |
+| `truncated` | boolean |  |
+| `input_tokens` | integer or null | Uncached prompt tokens. |
+| `output_tokens` | integer or null |  |
+| `cache_write_tokens` | integer or null |  |
+| `cache_read_tokens` | integer or null |  |
+| `latency_ms` | number |  |
+| `log_mode` | string | This request's log mode (`x-pcg-log` applied). |
+| `predecessor_id` | string or null |  |
+| `lineage_source` | string or null |  |
+| `divergence_index` | integer or null |  |
+| `divergence_kind` | string or null |  |
+| `classification` | string or null |  |
+| `diagnosis` | string or null |  |
+| `semantic` | string or null | hit \| miss \| bypass \| ineligible; null when the semantic cache is off. |
+| `similarity` | number or null | Best score found in scope, hit or miss. |
+| `fingerprint` | string or null | Semantic context fingerprint; usable with `POST /pcg/cache/invalidate`. |
+| `semantic_entry_id` | string or null | The entry served, on hits only. |
+| `saved_input_tokens` | integer or null | On hits: the original call's whole prompt, not spent again. |
+| `saved_output_tokens` | integer or null | On hits: the original call's output. |
+
+**`RequestDetail`**
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | string | Also sent to the client as `x-pcg-request-id`. |
+| `created_at` | string | ISO-8601 UTC, when the response completed. |
+| `tenant_hash` | string | Salted hash of the client's provider key. |
+| `session_id` | string or null |  |
+| `upstream` | string |  |
+| `wire_format` | string |  |
+| `cache_mode` | string |  |
+| `model` | string |  |
+| `stream` | boolean |  |
+| `upstream_status` | integer or null | Null for semantic hits and network errors. |
+| `complete` | boolean or null |  |
+| `truncated` | boolean |  |
+| `input_tokens` | integer or null | Uncached prompt tokens. |
+| `output_tokens` | integer or null |  |
+| `cache_write_tokens` | integer or null |  |
+| `cache_read_tokens` | integer or null |  |
+| `latency_ms` | number |  |
+| `log_mode` | string | This request's log mode (`x-pcg-log` applied). |
+| `predecessor_id` | string or null |  |
+| `lineage_source` | string or null |  |
+| `divergence_index` | integer or null |  |
+| `divergence_kind` | string or null |  |
+| `classification` | string or null |  |
+| `diagnosis` | string or null |  |
+| `semantic` | string or null | hit \| miss \| bypass \| ineligible; null when the semantic cache is off. |
+| `similarity` | number or null | Best score found in scope, hit or miss. |
+| `fingerprint` | string or null | Semantic context fingerprint; usable with `POST /pcg/cache/invalidate`. |
+| `semantic_entry_id` | string or null | The entry served, on hits only. |
+| `saved_input_tokens` | integer or null | On hits: the original call's whole prompt, not spent again. |
+| `saved_output_tokens` | integer or null | On hits: the original call's output. |
+| `segments` | list of `SegmentItem` |  |
+| `busts` | list of `BustItem` |  |
+
+**`SegmentItem`**
+
+| Field | Type | Description |
+|---|---|---|
+| `idx` | integer |  |
+| `kind` | string |  |
+| `role` | string or null |  |
+| `raw_hash` | string |  |
+| `canon_hash` | string |  |
+| `byte_len` | integer |  |
+| `has_breakpoint` | boolean |  |
+
+**`BustItem`**
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | string |  |
+| `request_id` | string |  |
+| `created_at` | string |  |
+| `segment_idx` | integer or null |  |
+| `diagnosis` | string |  |
+| `est_tokens_lost` | integer or null |  |
+| `diff_excerpt` | string or null | Only stored in `full` log mode; null once expired (PCG_BODY_RETENTION_H). |
+
+<!-- END GENERATED: admin API -->
 
 ## External APIs
 

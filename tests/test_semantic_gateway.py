@@ -307,7 +307,7 @@ def test_bypass_header_skips_lookup_and_write(make_client: Any) -> None:
     ask(client, messages_body())
     assert not is_hit(ask(client, messages_body(), headers=bypass))
     assert upstream.calls == 3
-    assert rows(db)[-1]["semantic"] is None
+    assert rows(db)[-1]["semantic"] == "bypass"
     assert not is_hit(ask(client, messages_body(), headers={"x-pcg-cache": "bypass"}))
     assert upstream.calls == 4
 
@@ -398,7 +398,7 @@ def test_embedder_failure_fails_open(make_client: Any) -> None:
     assert upstream.calls == 2
     errors = analysis_errors.snapshot()
     assert errors.get("semantic_lookup") == 2 and errors.get("semantic_write") == 2
-    assert rows(db)[0]["semantic"] is None
+    assert rows(db)[0]["semantic"] == "miss"  # a failed lookup goes upstream like a miss
 
 
 def test_slow_lookup_times_out_and_goes_upstream(make_client: Any) -> None:

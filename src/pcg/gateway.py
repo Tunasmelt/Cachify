@@ -6,13 +6,14 @@ from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from time import perf_counter
+from uuid import uuid4
 
 import httpx
 from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from pcg.adapters.types import CanonicalRequest, Usage
-from pcg.admin import admin_router, parse_tags
+from pcg.admin import install_admin, parse_tags
 from pcg.classify import ClassifyConfig
 from pcg.config import Settings, WireFormat
 from pcg.eligibility import client_flags, request_ineligible, response_ineligible
@@ -102,7 +103,7 @@ def _record_parse_failure(error: Exception) -> None:
         return
 
 
-def _semantic_key_for(
+def _semantic_decision(
     parsed: CanonicalRequest,
     headers: Mapping[str, str],
     *,
@@ -110,15 +111,29 @@ def _semantic_key_for(
     wire_format: str,
     upstream: str,
     max_temperature: float,
-) -> SemanticKey | None:
-    """The request's semantic key, or None when it must skip the semantic cache."""
+) -> tuple[SemanticKey | None, str]:
+    """``(key, "")`` when the request may use the semantic cache, else ``(None, status)`` with
+    the ``x-pcg-semantic`` value: ``bypass`` (the client opted out) or ``ineligible``."""
     flags = client_flags(headers)
+    if flags.bypass:
+        return None, "bypass"
     if request_ineligible(parsed, flags, max_temperature=max_temperature) is not None:
-        return None
+        return None, "ineligible"
     if parse_tags(headers.get("x-pcg-tags")) is None:
-        return None  # invalid tags: an entry written now could not be invalidated by tag
+        return None, "ineligible"  # an entry written now could not be invalidated by tag
     key = semantic_key(parsed, tenant_hash=tenant_hash, wire_format=wire_format, upstream=upstream)
-    return key if isinstance(key, SemanticKey) else None
+    return (key, "") if isinstance(key, SemanticKey) else (None, "ineligible")
+
+
+_INELIGIBLE: tuple[SemanticKey | None, str] = (None, "ineligible")
+
+
+def _saved_tokens(usage: Usage | None) -> tuple[int | None, int | None]:
+    """What a semantic hit did not spend: the original call's whole prompt and its output."""
+    if usage is None:
+        return None, None
+    prompt = usage.input_tokens + (usage.cache_read_tokens or 0) + (usage.cache_write_tokens or 0)
+    return prompt, usage.output_tokens
 
 
 async def _semantic_lookup(
@@ -243,7 +258,7 @@ def create_app(
     app = FastAPI(lifespan=lifespan)
     app.state.analysis_errors = analysis_errors
     app.state.semantic_cache = semantic
-    app.include_router(admin_router(settings, lambda: semantic))
+    install_admin(app, settings, lambda: semantic, lambda: store)
     # ADR-018: segment text is held in memory only in full log mode, for diff excerpts.
     text_cache: SegmentTextCache | None = (
         guard("segment_text_cache", SegmentTextCache, default=None)
@@ -346,6 +361,12 @@ def create_app(
             request.headers.get("x-pcg-log"),
             default="off",
         )
+        # One id per request: the record's primary key and the x-pcg-request-id header.
+        request_id = str(uuid4())
+        recorded = store is not None and tenant_hash is not None and parsed is not None
+        # x-pcg-semantic for this response: hit | miss | bypass | ineligible; None when the
+        # semantic cache is off for the whole gateway.
+        semantic_status: str | None = None
         cache_mode = guard(
             "cache_profile",
             lambda: adapter.cache_profile().cache_mode.value,
@@ -386,14 +407,23 @@ def create_app(
                 usage=usage,
                 latency_ms=latency_ms,
                 log_mode=log_mode,
+                record_id=request_id,
             )
-            if lookup is None:
-                return record
             return replace(
                 record,
-                semantic="hit" if lookup.hit else "miss",
-                similarity=lookup.similarity,
+                semantic=semantic_status,
+                similarity=lookup.similarity if lookup is not None else None,
+                fingerprint=key.fingerprint if key is not None else None,
             )
+
+        def pcg_headers() -> dict[str, str]:
+            """Gateway headers on every proxied response (API.md)."""
+            headers: dict[str, str] = {}
+            if recorded:
+                headers["x-pcg-request-id"] = request_id
+            if semantic_status is not None:
+                headers["x-pcg-semantic"] = semantic_status
+            return headers
 
         def analysis_inputs() -> tuple[frozenset[int], tuple[str, ...] | None]:
             """Timestamp/UUID flags (all modes, only indexes kept) and, in full mode only, the
@@ -494,7 +524,7 @@ def create_app(
                 default=None,
             )
 
-        def insert_hit_record(latency_ms: float) -> None:
+        def insert_hit_record(latency_ms: float, entry_id: str | None, body: str) -> None:
             active_store = store
             if active_store is None:
                 return
@@ -504,18 +534,34 @@ def create_app(
                 upstream_status=None,
                 complete=True,
                 truncated=False,
-                usage=None,
+                usage=None,  # a hit spends nothing upstream
                 latency_ms=latency_ms,
                 default=None,
             )
-            if record is not None:
-                guard("record_insert", active_store.insert, record, default=None)
+            if record is None:
+                return
+            original: Usage | None = guard(
+                "usage", lambda: adapter.extract_usage(json.loads(body)), default=None
+            )
+            saved_input, saved_output = _saved_tokens(original)
+            record = replace(
+                record,
+                semantic_entry_id=entry_id,
+                saved_input_tokens=saved_input,
+                saved_output_tokens=saved_output,
+            )
+            guard("record_insert", active_store.insert, record, default=None)
 
-        def replay_hit(body: str, similarity: float | None) -> Response | None:
+        def replay_hit(
+            body: str, similarity: float | None, entry_id: str | None
+        ) -> Response | None:
             """The cached answer in the client's shape (REQ-SC-07), or None to go upstream."""
+            nonlocal semantic_status
             if parsed is None:
                 return None
             headers = {"x-pcg-semantic": "hit"}
+            if recorded:
+                headers["x-pcg-request-id"] = request_id
             if similarity is not None:
                 headers["x-pcg-semantic-score"] = f"{similarity:.4f}"
             content: bytes | None
@@ -532,11 +578,14 @@ def create_app(
                 media_type = "application/json"
             if content is None:
                 return None
+            semantic_status = "hit"
             guard(
                 "record_schedule",
                 background.add_task,
                 insert_hit_record,
                 (perf_counter() - started_at) * 1000,
+                entry_id,
+                body,
                 default=None,
             )
             return Response(
@@ -550,25 +599,26 @@ def create_app(
         started_at = perf_counter()
         key: SemanticKey | None = None
         lookup: Lookup | None = None
-        # Log mode off for this request: no lookup and no stored body (ADR-021, ADR-023).
-        if (
-            semantic is not None
-            and log_mode != "off"
-            and tenant_hash is not None
-            and parsed is not None
-        ):
-            key = guard(
-                "semantic_key",
-                _semantic_key_for,
-                parsed,
-                request.headers,
-                tenant_hash=tenant_hash,
-                wire_format=upstream.wire_format.value,
-                upstream=upstream_name,
-                max_temperature=settings.semantic_max_temperature,
-                default=None,
-            )
-            if key is not None:
+        if semantic is not None:
+            if log_mode == "off":
+                # Log mode off for this request: no lookup, no stored body (ADR-021, ADR-023).
+                semantic_status = "bypass"
+            elif tenant_hash is None or parsed is None:
+                semantic_status = "ineligible"
+            else:
+                key, semantic_status = guard(
+                    "semantic_key",
+                    _semantic_decision,
+                    parsed,
+                    request.headers,
+                    tenant_hash=tenant_hash,
+                    wire_format=upstream.wire_format.value,
+                    upstream=upstream_name,
+                    max_temperature=settings.semantic_max_temperature,
+                    default=_INELIGIBLE,
+                )
+            if key is not None and tenant_hash is not None:
+                semantic_status = "miss"  # until a hit is replayed
                 lookup = await aguard(
                     "semantic_lookup",
                     _semantic_lookup,
@@ -580,7 +630,7 @@ def create_app(
                     default=None,
                 )
             if lookup is not None and lookup.body is not None:
-                hit = replay_hit(lookup.body, lookup.similarity)
+                hit = replay_hit(lookup.body, lookup.similarity, lookup.entry_id)
                 if hit is not None:
                     return hit
                 lookup = replace(lookup, entry_id=None, body=None)  # replay failed: a miss
@@ -597,7 +647,10 @@ def create_app(
             except httpx.HTTPError:
                 schedule_record(None, None, (perf_counter() - started_at) * 1000)
                 return JSONResponse(
-                    {"error": "upstream unreachable"}, status_code=502, background=background
+                    {"error": "upstream unreachable"},
+                    status_code=502,
+                    headers=pcg_headers(),
+                    background=background,
                 )
 
             if not upstream_response.is_success:
@@ -613,6 +666,7 @@ def create_app(
                         return JSONResponse(
                             {"error": "upstream unreachable"},
                             status_code=502,
+                            headers=pcg_headers(),
                             background=background,
                         )
                 finally:
@@ -629,7 +683,7 @@ def create_app(
                     upstream_response.status_code,
                     (perf_counter() - started_at) * 1000,
                 )
-                response_headers = {}
+                response_headers = pcg_headers()
                 if "content-type" in upstream_response.headers:
                     response_headers["content-type"] = upstream_response.headers["content-type"]
                 return Response(
@@ -754,7 +808,7 @@ def create_app(
             return StreamingResponse(
                 stream_body(),
                 status_code=upstream_response.status_code,
-                headers={"content-type": content_type},
+                headers={**pcg_headers(), "content-type": content_type},
                 background=background,
             )
 
@@ -767,7 +821,10 @@ def create_app(
         except httpx.HTTPError:
             schedule_record(None, None, (perf_counter() - started_at) * 1000)
             return JSONResponse(
-                {"error": "upstream unreachable"}, status_code=502, background=background
+                {"error": "upstream unreachable"},
+                status_code=502,
+                headers=pcg_headers(),
+                background=background,
             )
 
         schedule_record(
@@ -775,7 +832,7 @@ def create_app(
             upstream_response.status_code,
             (perf_counter() - started_at) * 1000,
         )
-        response_headers = {}
+        response_headers = pcg_headers()
         if "content-type" in upstream_response.headers:
             response_headers["content-type"] = upstream_response.headers["content-type"]
         return Response(
