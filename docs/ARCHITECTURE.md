@@ -122,7 +122,7 @@ Diagnosis for BUST (REQ-BD-07, M3.2, `pcg/diagnose.py`) runs at insert time behi
 - SQLAlchemy 2.x + Alembic. SQLite in dev, Postgres when deployed (ADR-003).
 
 ### 10. CLI (Phase 3) and Dashboard (Phase 5)
-- CLI: `pcg report --session X`, `pcg busts --since 1h`.
+- CLI (M3.3, `pcg/cli.py`, `pcg/reporting.py`): `pcg serve` (binds `127.0.0.1:8080` by default), `pcg report [--session X] [--since 1h] [--usd-per-mtok N] [--json]` (per-session request count, token-weighted hit ratio = cache read / (uncached + write + read) over rows with a known read, busts, tokens lost, class counts, UNEXPLAINED rate, busts by diagnosis), `pcg busts [--since 24h] [--session X] [--limit 50] [--json]`. Both open the database read-only (SQLite `mode=ro`, Postgres read-only transactions) and never migrate or create it. Excerpts past `expires_at` are hidden, and control characters are escaped before printing. `pcg report --fixture trace.jsonl` replays a JSONL trace (`pcg/replay.py`) through the real analysis path into a temporary database, with default settings and `full` log mode, and exits 1 if a line's `expect` fails.
 - Dashboard: Next.js reading the admin API.
 
 ## Data model
