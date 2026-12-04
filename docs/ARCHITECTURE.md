@@ -50,7 +50,7 @@ Contract:
 
 `Usage`: input, output, `cache_write | None`, `cache_read | None` (None = provider does not report; not 0).
 
-Rollout: anthropic-messages (Phase 1), openai-chat (Phase 2; covers OpenAI, Azure OpenAI, Groq, Together, Mistral, DeepSeek, xAI, OpenRouter, Fireworks, vLLM, Ollama, LM Studio, Gemini OpenAI-compat), openai-responses and gemini (Phase 5). Bedrock/Vertex deferred (request signing).
+Rollout: anthropic-messages (Phase 1), openai-chat (Phase 2; covers OpenAI, Azure OpenAI, Groq, Together, Mistral, DeepSeek, xAI, OpenRouter, Fireworks, vLLM, Ollama, LM Studio, Gemini OpenAI-compat), openai-responses (M5.3; ADR-026: tools, `instructions`, then `input` items; requests that reference provider-held state are never semantically cached) and gemini (Phase 5). Bedrock/Vertex deferred (request signing).
 
 A shared adapter conformance suite must pass for every adapter.
 

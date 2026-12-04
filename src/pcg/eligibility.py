@@ -15,11 +15,17 @@ The client controls this per request with ``x-pcg-semantic``: ``bypass`` skips l
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from pcg.adapters.openai_responses import answer_problem as _openai_responses_ineligible
 from pcg.adapters.types import CanonicalRequest
 
 SEMANTIC_HEADER = "x-pcg-semantic"
 # Temperature the providers use when the request sets none (Anthropic and OpenAI both 1.0).
 PROVIDER_DEFAULT_TEMPERATURE = 1.0
+
+
+# Earlier turns (previous_response_id, conversation), a stored prompt template (prompt) or a
+# background run: the answer depends on something outside the request body.
+_SERVER_STATE_PARAMS = ("previous_response_id", "conversation", "prompt", "background")
 
 
 @dataclass(frozen=True)
@@ -52,6 +58,10 @@ def request_ineligible(
     choices = request.params.get("n", 1)
     if choices != 1:
         return "more than one choice requested"
+    # Responses API: context the gateway cannot see makes the request text an incomplete key.
+    for name in _SERVER_STATE_PARAMS:
+        if request.params.get(name) not in (None, False):
+            return f"{name} refers to state held by the provider"
     return None
 
 
@@ -100,6 +110,8 @@ def response_ineligible(wire_format: str, status: int | None, body: object) -> s
         return _anthropic_ineligible(body)
     if wire_format == "openai-chat":
         return _openai_chat_ineligible(body)
+    if wire_format == "openai-responses":
+        return _openai_responses_ineligible(body)
     return "wire format not supported by the semantic cache"
 
 

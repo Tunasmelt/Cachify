@@ -1,0 +1,54 @@
+{
+  "model": "gpt-test",
+  "tools": [
+    {
+      "type": "function",
+      "name": "get_weather",
+      "description": "Weather for a city.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "city"
+        ]
+      }
+    },
+    {
+      "type": "web_search"
+    }
+  ],
+  "instructions": "Use tools when needed.",
+  "input": [
+    {
+      "role": "user",
+      "content": "Weather in Oslo?"
+    },
+    {
+      "type": "function_call",
+      "call_id": "call_1",
+      "name": "get_weather",
+      "arguments": "{\"city\":\"Oslo\"}"
+    },
+    {
+      "type": "function_call_output",
+      "call_id": "call_1",
+      "output": "4C, rain"
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "input_text",
+          "text": "Summarize.",
+          "prompt_cache_breakpoint": {
+            "mode": "explicit"
+          }
+        }
+      ]
+    }
+  ]
+}

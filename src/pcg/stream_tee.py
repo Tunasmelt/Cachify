@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from pcg.adapters.anthropic import AnthropicAdapter
 from pcg.adapters.openai_chat import OpenAIChatAdapter
+from pcg.adapters.openai_responses import OpenAIResponsesAdapter
 from pcg.adapters.types import Usage
 
 
@@ -167,10 +168,58 @@ def parse_openai_chat_stream(data: bytes) -> StreamSummary:
     return StreamSummary(usage, stop_reason, complete)
 
 
+# Terminal events of a Responses stream; each carries the final ``response`` object.
+_RESPONSES_TERMINAL = frozenset({"response.completed", "response.incomplete", "response.failed"})
+
+
+def parse_openai_responses_stream(data: bytes) -> StreamSummary:
+    """Summarize an OpenAI Responses SSE stream.
+
+    Each frame's ``data:`` JSON names its event in ``type`` (the ``event:`` line, when present,
+    repeats it). Usage arrives only on the terminal ``response.*`` event, inside ``response``.
+    ``stop_reason`` is that response's ``status``, or ``incomplete_details.reason`` when the
+    response is incomplete. A top-level ``error`` event ends the stream without completing it.
+    """
+    adapter = OpenAIResponsesAdapter()
+    usage: Usage | None = None
+    stop_reason: str | None = None
+    complete = False
+
+    for frame in re.split(rb"\r?\n\r?\n", data):
+        data_lines = [
+            value
+            for line in frame.splitlines()
+            if (value := _line_value(line, b"data:")) is not None
+        ]
+        if not data_lines:
+            continue
+        payload = _decode_data(data_lines)
+        if not isinstance(payload, dict) or payload.get("type") not in _RESPONSES_TERMINAL:
+            continue
+        response = payload.get("response")
+        if not isinstance(response, dict):
+            continue
+        complete = True
+        status = response.get("status")
+        details = response.get("incomplete_details")
+        reason = details.get("reason") if isinstance(details, dict) else None
+        if isinstance(reason, str):
+            stop_reason = reason
+        elif isinstance(status, str):
+            stop_reason = status
+        try:
+            usage = adapter.extract_usage(response)
+        except ValueError:
+            usage = None
+
+    return StreamSummary(usage, stop_reason, complete)
+
+
 __all__ = [
     "AnthropicStreamSummary",
     "StreamSummary",
     "StreamTee",
     "parse_anthropic_stream",
     "parse_openai_chat_stream",
+    "parse_openai_responses_stream",
 ]

@@ -9,8 +9,14 @@ from dataclasses import dataclass
 from pcg.adapters.anthropic import AnthropicAdapter
 from pcg.adapters.base import ProviderAdapter
 from pcg.adapters.openai_chat import OpenAIChatAdapter
+from pcg.adapters.openai_responses import OpenAIResponsesAdapter
 from pcg.config import WireFormat
-from pcg.stream_tee import StreamSummary, parse_anthropic_stream, parse_openai_chat_stream
+from pcg.stream_tee import (
+    StreamSummary,
+    parse_anthropic_stream,
+    parse_openai_chat_stream,
+    parse_openai_responses_stream,
+)
 
 
 @dataclass(frozen=True)
@@ -31,6 +37,10 @@ def _parse_anthropic(data: bytes) -> StreamSummary:
 
 def _parse_openai_chat(data: bytes) -> StreamSummary:
     return parse_openai_chat_stream(data)
+
+
+def _parse_openai_responses(data: bytes) -> StreamSummary:
+    return parse_openai_responses_stream(data)
 
 
 def _anthropic_key(headers: Mapping[str, str]) -> str:
@@ -57,6 +67,13 @@ _SUPPORT: dict[WireFormat, WireSupport] = {
         extra_headers=("content-type", "openai-organization", "openai-project"),
         client_key=_bearer_key,
         parse_stream=_parse_openai_chat,
+    ),
+    WireFormat.OPENAI_RESPONSES: WireSupport(
+        adapter=OpenAIResponsesAdapter(),
+        upstream_path="/v1/responses",
+        extra_headers=("content-type", "openai-organization", "openai-project"),
+        client_key=_bearer_key,
+        parse_stream=_parse_openai_responses,
     ),
 }
 

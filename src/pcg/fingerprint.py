@@ -35,6 +35,8 @@ NEUTRAL_PARAMS = frozenset(
         "stream_options",
         "prompt_cache_key",
         "prompt_cache_retention",
+        "prompt_cache_options",
+        "safety_identifier",
         "service_tier",
         "store",
     }
@@ -54,9 +56,13 @@ class NoKey:
     reason: str
 
 
+# Provider cache markers: Anthropic ``cache_control``, OpenAI Responses ``prompt_cache_breakpoint``.
+_CACHE_MARKERS = frozenset({"cache_control", "prompt_cache_breakpoint"})
+
+
 def _strip_cache_control(value: object) -> object:
     if isinstance(value, dict):
-        return {k: _strip_cache_control(v) for k, v in value.items() if k != "cache_control"}
+        return {k: _strip_cache_control(v) for k, v in value.items() if k not in _CACHE_MARKERS}
     if isinstance(value, list):
         return [_strip_cache_control(item) for item in value]
     return value
@@ -76,6 +82,9 @@ def _segment_value(segment: Segment) -> object:
     return json.loads(segment.raw)
 
 
+_TEXT_TYPES = frozenset({"text", "input_text"})
+
+
 def _text_of(content: object) -> str | None:
     """Plain text of a user message's content, or None if it holds anything but text."""
     if isinstance(content, str):
@@ -84,7 +93,8 @@ def _text_of(content: object) -> str | None:
         return None
     texts: list[str] = []
     for block in content:
-        if not isinstance(block, dict) or block.get("type") != "text":
+        # ``text`` (Anthropic, Chat Completions) or ``input_text`` (Responses).
+        if not isinstance(block, dict) or block.get("type") not in _TEXT_TYPES:
             return None  # image, document, tool_result, input_audio, ...
         text = block.get("text")
         if not isinstance(text, str):
@@ -103,7 +113,10 @@ def semantic_key(
     if final.role != "user":
         return NoKey("final message is not from the user")
     message = _segment_value(final)
-    content = message.get("content") if isinstance(message, dict) else None
+    # A Responses ``input`` string is the user turn itself.
+    content = message if isinstance(message, str) else None
+    if isinstance(message, dict):
+        content = message.get("content")
     query_text = _text_of(content)
     if query_text is None:
         return NoKey("final user turn is not plain text")
