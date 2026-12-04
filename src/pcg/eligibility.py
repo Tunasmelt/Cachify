@@ -9,6 +9,7 @@ Two checks, each returning ``None`` when eligible or a short reason when not:
 
 The client controls this per request with ``x-pcg-semantic``: ``bypass`` skips lookup and write,
 ``allow-high-temperature`` opts in above the maximum. Unknown values are ignored.
+``x-pcg-cache: bypass`` (the API.md spelling) is accepted as a bypass too.
 """
 
 from collections.abc import Mapping
@@ -30,8 +31,10 @@ class ClientFlags:
 def client_flags(headers: Mapping[str, str]) -> ClientFlags:
     raw = headers.get(SEMANTIC_HEADER, "")
     values = {part.strip().lower() for part in raw.split(",") if part.strip()}
+    # API.md also documents ``x-pcg-cache: bypass``; both spellings opt out.
+    cache = headers.get("x-pcg-cache", "").strip().lower()
     return ClientFlags(
-        bypass="bypass" in values,
+        bypass="bypass" in values or cache == "bypass",
         allow_high_temperature="allow-high-temperature" in values,
     )
 

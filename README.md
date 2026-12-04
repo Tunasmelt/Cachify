@@ -109,6 +109,11 @@ returns `400`.
 |---|---|
 | `x-pcg-upstream: <name>` | Select a registered upstream instead of the default. Unknown names are rejected. |
 | `x-pcg-session: <id>` | Explicit lineage: the predecessor is the latest request in that session. |
+| `x-pcg-cache: bypass` | Skip the semantic cache for this request (lookup and write). `x-pcg-semantic: bypass` does the same. |
+| `x-pcg-semantic: allow-high-temperature` | Use the semantic cache even above `PCG_SEMANTIC_MAX_TEMPERATURE`. |
+
+The semantic cache is off unless `PCG_SEMANTIC_CACHE=true` (it needs `PCG_TENANT_HASH_SALT` and
+refuses `PCG_LOG_MODE=off`). A hit carries `x-pcg-semantic: hit` and `x-pcg-semantic-score`.
 
 Without a session header, the predecessor is inferred as the recent request (same tenant and model)
 with the longest shared prefix of segment hashes.
