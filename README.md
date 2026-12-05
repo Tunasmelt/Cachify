@@ -11,10 +11,15 @@ Cachify (package name `pcg`, "Prompt Cache Gateway") sits between your agents an
 You change one base URL; requests pass through unchanged while Cachify records what was sent and
 how the provider's cache responded.
 
-> **Status: early development (Phase 3 of 6 complete).** The proxy, request
-> recording, lineage, divergence detection, classification, bust diagnosis and the `pcg` CLI work
-> today. The semantic cache and dashboard are not built yet. See [Roadmap](#roadmap). Not ready
-> for production use.
+> **Status: all six planned phases are done; 0.1.x releases.** The proxy, request recording,
+> bust diagnosis, `pcg` CLI, semantic cache, admin API, dashboard and Docker image work today.
+> Young software: run it beside your agents before relying on it. See [Roadmap](#roadmap).
+
+![Prompt tokens per request from a live Gemini CLI run through Cachify](docs/images/live-run-cache.svg)
+
+**Works with coding agents.** Gemini CLI ran real coding tasks through Cachify, and Claude Code
+and Codex CLI pass through it with a base URL change. Cachify caught two habits of Gemini CLI that
+throw its prompt cache away. Results and setup per agent: [docs/LIVE-RUN.md](docs/LIVE-RUN.md).
 
 ## Why
 
@@ -280,6 +285,7 @@ pre-commit (`uv run pre-commit install`).
 | [HANDOFF.md](docs/HANDOFF.md) | Current state and next action |
 | [CHANGELOG.md](docs/CHANGELOG.md) | What changed, in order |
 | [SAVINGS.md](docs/SAVINGS.md) | Measured savings on live agent runs, and how to reproduce them |
+| [LIVE-RUN.md](docs/LIVE-RUN.md) | Cachify with Gemini CLI, Claude Code and Codex CLI: what works, and what it found |
 | [UPGRADING.md](docs/UPGRADING.md) | Upgrades that need more than a new image, such as Postgres 17 to 19 |
 
 ## Contributing
