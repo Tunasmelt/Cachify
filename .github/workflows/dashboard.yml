@@ -1,11 +1,10 @@
 name: Dashboard
 
 on:
+  # Every pull request, so the check always reports and can be required; the `changes` job
+  # skips the build when nothing under dashboard/ changed (a skipped job counts as passing).
   pull_request:
     branches: [main]
-    paths:
-      - "dashboard/**"
-      - ".github/workflows/dashboard.yml"
   push:
     branches: [main]
     paths:
@@ -16,7 +15,32 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      dashboard: ${{ steps.diff.outputs.changed }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: Did dashboard/ or this workflow change?
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"   # push to main is already path-filtered
+          elif git diff --quiet "$BASE"...HEAD -- dashboard .github/workflows/dashboard.yml; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
   dashboard:
+    needs: changes
+    if: needs.changes.outputs.dashboard == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
