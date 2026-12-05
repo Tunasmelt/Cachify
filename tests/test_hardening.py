@@ -363,3 +363,59 @@ def test_gateway_scrubs_its_secrets_from_logs(caplog: pytest.LogCaptureFixture) 
     # One filter per logger, however many apps are created.
     create_app(settings, db_url="sqlite://")
     assert sum(isinstance(f, redact.RedactingFilter) for f in child.filters) == 1
+
+
+def _access_record(path: str) -> logging.LogRecord:
+    # The shape uvicorn's h11/httptools protocols log on "uvicorn.access".
+    return logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "%s %s HTTP/%s" %d',
+        ("127.0.0.1:50000", "POST", path, "1.1", 200),
+        None,
+    )
+
+
+def test_uvicorn_access_lines_still_format_after_redaction() -> None:
+    from uvicorn.logging import AccessFormatter
+
+    flt = redact.RedactingFilter([ADMIN])
+    formatter = AccessFormatter('%(client_addr)s - "%(request_line)s" %(status_code)s')
+
+    plain = _access_record("/u/gemini/v1beta/models/m:streamGenerateContent?alt=sse")
+    args = plain.args
+    assert flt.filter(plain)
+    assert plain.args is args  # nothing to hide: the record is untouched
+    assert formatter.format(plain).endswith('streamGenerateContent?alt=sse HTTP/1.1" 200 OK')
+
+    leaky = _access_record("/v1beta/models/m:generateContent?key=" + "k" * 24)
+    assert flt.filter(leaky)
+    line = formatter.format(leaky)
+    assert "k" * 24 not in line and redact.REDACTED in line
+    assert line.endswith('" 200 OK')  # the status code is still an int for the formatter
+
+
+def test_a_secret_split_between_message_and_argument_is_still_hidden() -> None:
+    flt = redact.RedactingFilter()
+    record = logging.LogRecord(
+        "pcg.gateway", logging.INFO, __file__, 1, "retry with api_key=%s", ("plainvalue123",), None
+    )
+    assert flt.filter(record)
+    assert "plainvalue123" not in record.getMessage()
+    assert redact.REDACTED in record.getMessage()
+
+
+def test_configured_secret_in_a_non_string_argument_is_hidden() -> None:
+    class Holder:
+        def __str__(self) -> str:
+            return f"holder({ADMIN})"
+
+    flt = redact.RedactingFilter([ADMIN])
+    record = logging.LogRecord(
+        "pcg.gateway", logging.INFO, __file__, 1, "%s for %d", (Holder(), 3), None
+    )
+    assert flt.filter(record)
+    assert ADMIN not in record.getMessage()
+    assert record.args is not None and record.args[1] == 3
