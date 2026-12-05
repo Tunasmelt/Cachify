@@ -80,7 +80,7 @@ Docker prefixes volumes with the compose project name, so on disk they are `cach
    ```
 
 3. **Switch to the new compose file**: update to the Cachify version whose `docker-compose.yml`
-   uses `postgres:19` and the `postgres` volume (the release after 0.1.2).
+   uses `postgres:19` and the `postgres` volume (0.1.3 and later).
 
 4. **Start Postgres 19 alone.** It initializes an empty `pcg` database in the new volume:
 
