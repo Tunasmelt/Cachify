@@ -20,6 +20,11 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    ignore:
+      # The lockfile and CI target Python 3.12 (#54 failed on 3.15). A newer Python is its own
+      # milestone; digest updates of 3.12-slim-bookworm still come, with Debian's fixes.
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: "docker-compose"
     directory: "/"
     schedule:
