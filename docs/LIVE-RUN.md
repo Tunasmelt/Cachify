@@ -87,6 +87,8 @@ The bust diagnosis found two real behaviours of Gemini CLI that cost cache:
 - **The system prompt lists the user's installed skills.** When that list changed between runs,
   the prompt changed at segment 12, before the conversation. `PREFIX_EDIT`, 10,064 tokens lost.
 
+![The tool-description bust in the dashboard's bust timeline](images/dashboard-busts.png)
+
 Both show up in `pcg busts` and the dashboard with the changed text, so the cause is visible
 without reading the CLI's source. A team running Gemini CLI would avoid the first by not
 switching modes mid-session.

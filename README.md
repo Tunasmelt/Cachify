@@ -202,6 +202,12 @@ curl -H "authorization: Bearer $PCG_ADMIN_TOKEN" 'localhost:8080/pcg/metrics?sin
 `dashboard/` is a Next.js app over the admin API: hit ratios and savings, a bust timeline with
 diffs, and every request down to its segment hashes. It needs Node 20.9+ and pnpm.
 
+![Dashboard overview after the live Gemini CLI run: 60.5% provider cache hit ratio, 3 busts, requests by class](docs/images/dashboard-overview.png)
+
+![Bust timeline: Gemini CLI's edit tool description changed between plan and edit mode, 10,141 tokens lost at segment 4](docs/images/dashboard-busts.png)
+
+![Request detail: usage, classification, the bust diff and per-segment hashes](docs/images/dashboard-request.png)
+
 ```sh
 pnpm -C dashboard install
 PCG_GATEWAY_URL=http://127.0.0.1:8080 pnpm -C dashboard dev    # http://127.0.0.1:3000

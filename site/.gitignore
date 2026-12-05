@@ -1,0 +1,9 @@
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.env*.local
+# Written by `next dev` on every run
+AGENTS.md
+out/
+.vercel/
