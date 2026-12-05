@@ -196,8 +196,11 @@ def metrics(
     The provider ratio counts only requests that reached the provider and reported a cache read
     (``cache_read_tokens`` known), over their whole prompt: uncached + cache write + cache read.
     The semantic ratio is hits over lookups (hits + misses); bypassed and ineligible requests
-    never looked up. Savings: provider cache reads billed at the cache-read price instead of
-    the input price, and semantic hits that spent nothing instead of the original call."""
+    never looked up. A miss counts only when the provider then answered 2xx: a call it
+    rejected (a 429 or 503 the client retries) or that got no answer is ``upstream_failed``,
+    so one question retried twice is one lookup (ADR-037). Savings: provider cache reads billed
+    at the cache-read price instead of the input price, and semantic hits that spent nothing
+    instead of the original call."""
     scope = []
     if since is not None:
         scope.append(requests.c.created_at >= _iso(since))
@@ -207,6 +210,9 @@ def metrics(
     known = and_(
         reached, requests.c.cache_read_tokens.is_not(None), requests.c.input_tokens.is_not(None)
     )
+    # Null (no answer) is not a success; coalesce so NOT never sees a SQL null.
+    status = func.coalesce(requests.c.upstream_status, 0)
+    succeeded = and_(status >= 200, status < 300)
 
     def total(column: Any, where: Any) -> Any:
         return func.coalesce(func.sum(case((where, column), else_=0)), 0)
@@ -218,6 +224,7 @@ def metrics(
         total(requests.c.input_tokens, known).label("uncached"),
         total(requests.c.saved_input_tokens, requests.c.semantic == "hit").label("saved_in"),
         total(requests.c.saved_output_tokens, requests.c.semantic == "hit").label("saved_out"),
+        total(1, and_(requests.c.semantic == "miss", ~succeeded)).label("failed"),
     ).where(*scope)
     by_semantic = (
         select(requests.c.semantic, func.count())
@@ -252,7 +259,8 @@ def metrics(
 
     read, write, uncached = int(t.read), int(t.write), int(t.uncached)
     prompt = read + write + uncached
-    hits, misses = semantic_counts.get("hit", 0), semantic_counts.get("miss", 0)
+    failed = int(t.failed)
+    hits, misses = semantic_counts.get("hit", 0), semantic_counts.get("miss", 0) - failed
     saved_in, saved_out = int(t.saved_in), int(t.saved_out)
     savings: dict[str, float] | None = None
     if prices is not None:
@@ -278,6 +286,7 @@ def metrics(
             "misses": misses,
             "bypassed": semantic_counts.get("bypass", 0),
             "ineligible": semantic_counts.get("ineligible", 0),
+            "upstream_failed": failed,
             "hit_ratio": hits / (hits + misses) if hits + misses else None,
             "saved_input_tokens": saved_in,
             "saved_output_tokens": saved_out,

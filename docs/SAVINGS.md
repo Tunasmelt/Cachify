@@ -92,8 +92,10 @@ with many exact repeats (retries, a dashboard's fixed prompts, popular questions
    reorder looked like any other edit to that segment. Each function declaration is now its own
    segment, so the reorder is diagnosed `TOOL_REORDER` (ADR-035; corpus scenario
    `declaration_shuffle`). The figures above are from the run before this fix.
-4. **Noted: retries count as semantic lookups.** A call the provider rejected (429, 503) is
+4. **Fixed: retries counted as semantic lookups.** A call the provider rejected (429, 503) is
    recorded with its semantic outcome, so `/pcg/metrics` showed 32 lookups for 30 questions.
+   A miss now counts as a lookup only when the provider answered 2xx; the rejected calls are
+   reported as `upstream_failed` (ADR-037).
 
 ## Reproduce
 

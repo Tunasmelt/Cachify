@@ -12,7 +12,7 @@ from sqlalchemy import create_engine, select, update
 from pcg.apidoc import main as apidoc_main
 from pcg.gateway import create_app
 from pcg.observe import CursorError, decode_cursor, encode_cursor
-from pcg.store import bust_events, semantic_responses
+from pcg.store import bust_events, requests, semantic_responses
 from tests.test_diagnose import (
     PROMPT_MARKER,
     gateway_body,
@@ -308,7 +308,7 @@ def test_metrics(make_client: Any) -> None:
     }
     semantic = metrics["semantic_cache"]
     assert (semantic["lookups"], semantic["hits"], semantic["misses"]) == (2, 1, 1)
-    assert (semantic["bypassed"], semantic["ineligible"]) == (1, 1)
+    assert (semantic["bypassed"], semantic["ineligible"], semantic["upstream_failed"]) == (1, 1, 0)
     assert semantic["hit_ratio"] == 0.5
     assert (semantic["saved_input_tokens"], semantic["saved_output_tokens"]) == (35, 2)
     assert metrics["savings"] is None
@@ -324,6 +324,40 @@ def test_metrics(make_client: Any) -> None:
     assert priced["total_usd"] == pytest.approx(
         priced["provider_cache_usd"] + priced["semantic_cache_usd"]
     )
+
+
+def test_rejected_calls_are_not_semantic_lookups(make_client: Any) -> None:
+    # SAVINGS.md finding 4 (ADR-037): a question the provider rejected twice, then answered, is
+    # one lookup and one miss, not three.
+    client, upstream, _, _ = make_client(admin_token=TOKEN)
+    answer = upstream.body
+    upstream.body = b'{"type":"error","error":{"type":"overloaded_error"}}'
+    for status in (429, 503):
+        upstream.status = status
+        assert ask(client, messages_body()).headers["x-pcg-semantic"] == "miss"
+    upstream.status, upstream.body = 200, answer
+    assert ask(client, messages_body()).headers["x-pcg-semantic"] == "miss"
+    assert is_hit(ask(client, messages_body()))
+
+    semantic = get(client, "/pcg/metrics").json()["semantic_cache"]
+    assert (semantic["lookups"], semantic["hits"], semantic["misses"]) == (2, 1, 1)
+    assert semantic["upstream_failed"] == 2
+    assert semantic["hit_ratio"] == 0.5
+
+
+def test_a_call_with_no_answer_is_not_a_semantic_lookup(make_client: Any) -> None:
+    client, _, _, db = make_client(admin_token=TOKEN)
+    ask(client, messages_body())
+    engine = create_engine(f"sqlite:///{db.as_posix()}")
+    try:
+        with engine.begin() as connection:  # as recorded when the provider never answered
+            connection.execute(update(requests).values(upstream_status=None))
+    finally:
+        engine.dispose()
+
+    semantic = get(client, "/pcg/metrics").json()["semantic_cache"]
+    assert (semantic["lookups"], semantic["misses"], semantic["upstream_failed"]) == (0, 0, 1)
+    assert semantic["hit_ratio"] is None
 
 
 def test_metrics_need_all_three_prices(make_client: Any) -> None:

@@ -78,6 +78,7 @@ export default async function Overview({ searchParams }: { searchParams: Search 
               miss: semantic.misses,
               bypass: semantic.bypassed,
               ineligible: semantic.ineligible,
+              "upstream failed": semantic.upstream_failed,
             }}
             empty=""
           />

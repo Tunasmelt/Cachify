@@ -89,6 +89,7 @@ export interface Metrics {
     misses: number;
     bypassed: number;
     ineligible: number;
+    upstream_failed: number;
     hit_ratio: number | null;
     saved_input_tokens: number;
     saved_output_tokens: number;
