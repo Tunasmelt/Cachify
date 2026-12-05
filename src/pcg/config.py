@@ -1,5 +1,6 @@
 import ipaddress
 import json
+import re
 from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated, Literal
@@ -91,15 +92,32 @@ def check_base_url(url: str, allow_http: bool = False) -> str:
     return url
 
 
+_API_PREFIX = re.compile(r"(?:/[A-Za-z0-9._~-]+)*")
+
+
+def check_api_prefix(prefix: str) -> str:
+    """A path of plain segments, "/a/b" or "": nothing that could leave the configured host."""
+    prefix = prefix.rstrip("/")
+    if not _API_PREFIX.fullmatch(prefix) or any(part in {".", ".."} for part in prefix.split("/")):
+        raise ValueError('api_prefix must look like "/v1beta/openai" (plain path segments) or ""')
+    return prefix
+
+
 class UpstreamConfig(BaseModel):
     wire_format: WireFormat
     base_url: str = Field(min_length=1)
     auth_style: AuthStyle
     allow_http: bool = False  # plain http to a public host (ADR-033); keys travel in clear
+    # Replaces the API version segment of the upstream path ("/v1", or "/v1beta" for Gemini),
+    # for providers that serve a wire format under another prefix: Gemini's OpenAI-compatible
+    # API is "/v1beta/openai" (ADR-041). "" drops the segment. None keeps the default.
+    api_prefix: str | None = None
 
     @model_validator(mode="after")
     def validate_base_url(self) -> "UpstreamConfig":
         check_base_url(self.base_url, self.allow_http)
+        if self.api_prefix is not None:
+            self.api_prefix = check_api_prefix(self.api_prefix)
         return self
 
 
