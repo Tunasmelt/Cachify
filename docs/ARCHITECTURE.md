@@ -57,7 +57,7 @@ A shared adapter conformance suite must pass for every adapter.
 Uses a shared `httpx.AsyncClient` with connection pooling.
 
 #### Upstream registry
-`PCG_UPSTREAMS` maps name to `{wire_format, base_url, auth_style, allow_http?}`, validated at startup: http or https only, never a link-local or cloud-metadata host, and plain http only to local or private hosts unless `allow_http` is set (ADR-033). Clients pick one via `/u/{name}/...` or `x-pcg-upstream`. Bare `/v1/messages` and `/v1/chat/completions` use `PCG_DEFAULT_UPSTREAM`. No failover or load balancing.
+`PCG_UPSTREAMS` maps name to `{wire_format, base_url, auth_style, allow_http?, api_prefix?}`, validated at startup: http or https only, never a link-local or cloud-metadata host, and plain http only to local or private hosts unless `allow_http` is set (ADR-033). The upstream URL is `base_url` plus the format's path (`/v1/messages`, `/v1/chat/completions`, `/v1/responses`, `/v1beta/models/...`); `api_prefix`, plain path segments only, replaces that path's version segment (`/v1` or `/v1beta`), so `/v1beta/openai` fronts Gemini's OpenAI-compatible API (ADR-041). Clients pick one via `/u/{name}/...` or `x-pcg-upstream`. Bare `/v1/messages` and `/v1/chat/completions` use `PCG_DEFAULT_UPSTREAM`. No failover or load balancing.
 
 ### 3. Stream Tee
 - Yields upstream SSE chunks to the client immediately while copying them to an internal buffer.
@@ -192,7 +192,7 @@ Access control: single-tenant deployment in v1. No Supabase/RLS (ADR-007). Admin
 
 | Var | Purpose |
 |---|---|
-| `PCG_UPSTREAMS` | Named upstreams: `{name: {wire_format, base_url, auth_style, allow_http?}}`, validated at startup (ADR-033). |
+| `PCG_UPSTREAMS` | Named upstreams: `{name: {wire_format, base_url, auth_style, allow_http?, api_prefix?}}`, validated at startup (ADR-033, ADR-041). |
 | `PCG_DEFAULT_UPSTREAM` | Upstream used by bare `/v1/messages` and `/v1/chat/completions`. |
 | `PCG_ADMIN_TOKEN` | Bearer token for `/pcg/*` admin routes (except `/pcg/health`). At least 16 characters; unset or shorter disables them (503). |
 | `PCG_DB_URL` | SQLite path or Postgres URL. Schema managed by Alembic (`migrations/`), applied at startup. |

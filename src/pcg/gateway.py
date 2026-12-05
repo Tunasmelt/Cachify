@@ -42,6 +42,7 @@ from pcg.store import RequestRecord, RequestStore, SegmentRow
 from pcg.stream_tee import StreamSummary, StreamTee
 from pcg.upstreams import UnknownUpstreamError, resolve_upstream
 from pcg.vectorstore import VectorStore, make_vector_store
+from pcg.wire import upstream_url as build_upstream_url
 from pcg.wire import wire_support
 
 logger = logging.getLogger(__name__)
@@ -453,9 +454,13 @@ def create_app(
             allowed_headers,
             default={},
         )
-        upstream_url = f"{upstream.base_url.rstrip('/')}{support.upstream_path}"
+        upstream_url = build_upstream_url(
+            upstream.base_url,
+            route.upstream_path if route is not None else support.upstream_path,
+            support.version_prefix,
+            upstream.api_prefix,
+        )
         if route is not None:
-            upstream_url = f"{upstream.base_url.rstrip('/')}{route.upstream_path}"
             if route.query:
                 upstream_url += f"?{urlencode(route.query)}"
 

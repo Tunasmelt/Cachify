@@ -30,7 +30,7 @@ Every number below comes from the gateway's own records (`/pcg/metrics`, `/pcg/r
 | Codex CLI | A custom provider with `wire_api = "responses"` (below) | **Works, protocol tested.** Streaming `/v1/responses` with 10 tools and Codex's `prompt_cache_key` passed through; reply returned. |
 | Cline, Continue, Aider, OpenCode | Their Anthropic or OpenAI-compatible base URL setting | **Not tested.** They speak the same APIs Cachify proxies, so they should work with a base URL change. |
 | Cursor | Its OpenAI base URL override | **Not tested.** |
-| Any client using Gemini's OpenAI-compatible endpoint (`/v1beta/openai/...`) | — | **Not supported.** Cachify's OpenAI Chat route always calls `<base_url>/v1/chat/completions`. Use the native Gemini routes instead. |
+| Any client using Gemini's OpenAI-compatible endpoint (`/v1beta/openai/...`) | An `openai-chat` upstream with `"api_prefix": "/v1beta/openai"`, then `<gateway>/u/<name>/v1` as the OpenAI base URL | **Supported since M6.24 (ADR-041), tested live.** Not supported at the time of this run: the route always called `<base_url>/v1/chat/completions`. Plain and streamed calls returned 200, and repeats read 2,032 cached tokens. Gemini omits the cache field when nothing was cached, so those requests are `NOT_REPORTED` rather than `COLD_START`. |
 
 Codex CLI provider, in `~/.codex/config.toml`:
 
@@ -132,7 +132,7 @@ agents; that needs a live run with Anthropic and OpenAI keys
   arguments, which uvicorn's access log formatter needs, so every access log line under
   `pcg serve` (and the Docker image) prints a "Logging error" traceback instead. Requests are not
   affected. The fix is its own milestone (M6.18).
-- **Gemini's OpenAI-compatible endpoint cannot be fronted** (see Verdicts).
+- **Gemini's OpenAI-compatible endpoint could not be fronted** (see Verdicts). Fixed in M6.24 with a per-upstream `api_prefix`.
 - **`full` log mode stores prompt text, including local file paths** from agents' system prompts,
   in diff excerpts. That is what `full` is for; the default, `hash`, stores none.
 

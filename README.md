@@ -225,7 +225,7 @@ Token usage is normalized across providers: `input_tokens` always means **uncach
 
 | Variable | Purpose |
 |---|---|
-| `PCG_UPSTREAMS` | JSON map of named upstreams: `{name: {wire_format, base_url, auth_style}}`. `base_url` must be https, or http to a local or private host (such as `http://localhost:11434`); add `"allow_http": true` to send keys over plain http to any other host. Link-local and cloud-metadata hosts are always refused. |
+| `PCG_UPSTREAMS` | JSON map of named upstreams: `{name: {wire_format, base_url, auth_style}}`. `base_url` must be https, or http to a local or private host (such as `http://localhost:11434`); add `"allow_http": true` to send keys over plain http to any other host. Link-local and cloud-metadata hosts are always refused. `"api_prefix"` replaces the API version segment of the upstream path, for providers that serve a wire format elsewhere: Gemini's OpenAI-compatible API is `{"wire_format":"openai-chat","base_url":"https://generativelanguage.googleapis.com","auth_style":"bearer","api_prefix":"/v1beta/openai"}` (ADR-041). |
 | `PCG_DEFAULT_UPSTREAM` | Upstream used by the bare routes. |
 | `PCG_TENANT_HASH_SALT` | Secret, 32+ characters. Enables request records. |
 | `PCG_DB_URL` | SQLite path or Postgres URL (default `sqlite:///./pcg.db`). |
