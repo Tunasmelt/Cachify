@@ -12,9 +12,10 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from pcg import redact
+from pcg import store as store_module
 from pcg.config import Settings, check_base_url
 from pcg.gateway import create_app, purge_expired_content
-from pcg.store import RequestStore, bust_events, semantic_responses
+from pcg.store import RequestStore, bust_events, requests, segments, semantic_responses
 
 NOW = datetime(2026, 12, 4, 12, 0, tzinfo=UTC)
 SALT = "s" * 40
@@ -103,10 +104,10 @@ def test_retention_deletes_expired_bodies_only_when_the_semantic_cache_is_off(
     add_bust(store, "old", "- text", NOW - timedelta(minutes=1))
 
     # On: the semantic cache's own cleanup removes bodies with their vectors.
-    assert purge_expired_content(store, semantic_on=True, now=NOW) == (1, 0)
+    assert purge_expired_content(store, semantic_on=True, now=NOW) == (1, 0, 0)
     assert bodies(store) == {"expired", "live"}
     # Off: nothing else would ever remove them.
-    assert purge_expired_content(store, semantic_on=False, now=NOW) == (0, 1)
+    assert purge_expired_content(store, semantic_on=False, now=NOW) == (0, 1, 0)
     assert bodies(store) == {"live"}
 
 
@@ -126,6 +127,123 @@ def test_retention_job_runs_at_startup(tmp_path: Path) -> None:
                     break
                 time.sleep(0.02)
             assert excerpts(check) == {"old": None}
+        finally:
+            check.dispose()
+
+
+# --- request records retention (ADR-038) ----------------------------------------------------
+
+
+def add_request(store: RequestStore, request_id: str, created: datetime) -> None:
+    """A request with two segments and a bust event, as the gateway records them."""
+    with store.engine.begin() as connection:
+        connection.execute(
+            requests.insert().values(
+                id=request_id,
+                created_at=created.isoformat(),
+                tenant_hash="t",
+                upstream="u",
+                wire_format="anthropic-messages",
+                cache_mode="explicit_breakpoint",
+                model="m",
+                stream=0,
+                latency_ms=1.0,
+                log_mode="hash",
+            )
+        )
+        connection.execute(
+            segments.insert(),
+            [
+                {
+                    "request_id": request_id,
+                    "idx": idx,
+                    "kind": "system",
+                    "raw_hash": "r",
+                    "canon_hash": "c",
+                    "byte_len": 10,
+                    "has_breakpoint": False,
+                }
+                for idx in range(2)
+            ],
+        )
+    add_bust(store, f"bust-{request_id}", None, created + timedelta(hours=24))
+    with store.engine.begin() as connection:
+        connection.execute(
+            bust_events.update()
+            .where(bust_events.c.id == f"bust-{request_id}")
+            .values(request_id=request_id)
+        )
+
+
+def record_ids(store: RequestStore) -> tuple[set[str], set[str], set[str]]:
+    with store.engine.connect() as connection:
+        return (
+            set(connection.scalars(select(requests.c.id))),
+            set(connection.scalars(select(segments.c.request_id))),
+            set(connection.scalars(select(bust_events.c.request_id))),
+        )
+
+
+def test_old_records_are_deleted_with_their_segments_and_bust_events(
+    store: RequestStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(store_module, "_BATCH", 2)  # several batches
+    cutoff = NOW - timedelta(days=30)
+    old = [f"old-{n}" for n in range(5)]
+    for n, request_id in enumerate(old):
+        add_request(store, request_id, cutoff - timedelta(days=n, seconds=1))
+    add_request(store, "edge", cutoff)
+    add_request(store, "fresh", NOW - timedelta(hours=1))
+
+    assert store.purge_old_records(cutoff.isoformat()) == 5
+    kept = {"edge", "fresh"}
+    assert record_ids(store) == (kept, kept, kept)
+    assert store.purge_old_records(cutoff.isoformat()) == 0
+
+
+def test_retention_job_deletes_records_only_with_a_window(store: RequestStore) -> None:
+    add_request(store, "old", NOW - timedelta(days=31))
+    add_request(store, "fresh", NOW - timedelta(days=29))
+    assert purge_expired_content(store, semantic_on=True, now=NOW) == (0, 0, 0)
+    assert record_ids(store)[0] == {"old", "fresh"}
+    assert purge_expired_content(store, semantic_on=True, now=NOW, record_retention_d=30) == (
+        0,
+        0,
+        1,
+    )
+    assert record_ids(store)[0] == {"fresh"}
+
+
+def test_record_retention_setting() -> None:
+    assert Settings(_env_file=None).record_retention_d == 30  # type: ignore[call-arg]
+    assert Settings(_env_file=None, record_retention_d=0).record_retention_d == 0  # type: ignore[call-arg]
+    assert Settings(_env_file=None, record_retention_d=1).record_retention_d == 1  # type: ignore[call-arg]
+    with pytest.raises(ValidationError, match="record_retention_d must cover"):
+        Settings(_env_file=None, record_retention_d=1, lineage_window_s=2 * 86400)  # type: ignore[call-arg]
+    with pytest.raises(ValidationError, match="record_retention_d must cover"):
+        Settings(_env_file=None, record_retention_d=2, autoprefix_cache_ttl_max_s=3 * 86400)  # type: ignore[call-arg]
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, record_retention_d=-1)  # type: ignore[call-arg]
+
+
+def test_retention_job_deletes_old_records_at_startup(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{(tmp_path / 'pcg.db').as_posix()}"
+    seeded = RequestStore(db_url)
+    seeded.migrate(quiet=True)
+    now = datetime.now(UTC)
+    add_request(seeded, "old", now - timedelta(days=31))
+    add_request(seeded, "fresh", now - timedelta(days=1))
+    seeded.dispose()
+
+    settings = Settings(_env_file=None, tenant_hash_salt=SALT)  # type: ignore[call-arg, arg-type]
+    with TestClient(create_app(settings, db_url=db_url)):
+        check = RequestStore(db_url)
+        try:
+            for _ in range(200):
+                if record_ids(check)[0] == {"fresh"}:
+                    break
+                time.sleep(0.02)
+            assert record_ids(check) == ({"fresh"}, {"fresh"}, {"fresh"})
         finally:
             check.dispose()
 

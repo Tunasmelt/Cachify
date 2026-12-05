@@ -160,7 +160,7 @@ def test_retention_job_clears_expired_excerpts_on_postgres(pg_url: str) -> None:
         add_bust(store, "old", "- text", now - timedelta(minutes=1))
         add_bust(store, "fresh", "- text", now + timedelta(hours=1))
         add_body(store, "expired", now - timedelta(minutes=1))
-        assert purge_expired_content(store, semantic_on=False, now=now) == (1, 1)
+        assert purge_expired_content(store, semantic_on=False, now=now) == (1, 1, 0)
         assert excerpts(store) == {"old": None, "fresh": "- text"}
         assert bodies(store) == set()
     finally:

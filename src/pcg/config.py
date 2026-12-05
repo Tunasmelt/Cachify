@@ -140,6 +140,9 @@ class Settings(BaseSettings):
     log_mode: Literal["off", "hash", "full"] = "hash"
     body_retention_h: int = Field(default=24, gt=0)
     retention_interval_s: int = Field(default=300, gt=0)  # retention job period, ADR-033
+    # Request records (requests, segments, bust events) older than this are deleted; 0 keeps
+    # them forever (ADR-038).
+    record_retention_d: int = Field(default=30, ge=0)
     lineage_window_requests: int = Field(default=50, gt=0)
     lineage_window_s: int = Field(default=3600, gt=0)
 
@@ -174,6 +177,18 @@ class Settings(BaseSettings):
     def require_vector_url(self) -> "Settings":
         if self.vector_backend != "memory" and not self.vector_url:
             raise ValueError(f"vector_url is required for {self.vector_backend} backend")
+        return self
+
+    @model_validator(mode="after")
+    def records_outlive_lineage(self) -> "Settings":
+        # Lineage and classification read records back this far; deleting sooner would turn
+        # every request into a COLD_START.
+        needed = max(self.lineage_window_s, self.autoprefix_cache_ttl_max_s)
+        if self.record_retention_d and self.record_retention_d * 86400 < needed:
+            raise ValueError(
+                f"record_retention_d must cover lineage_window_s and autoprefix_cache_ttl_max_s"
+                f" ({needed} s), or be 0 to keep records forever"
+            )
         return self
 
     @model_validator(mode="after")

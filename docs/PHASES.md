@@ -122,6 +122,7 @@ Milestones
 - M6.6 Gemini tool segments: one segment per function declaration, so a reshuffled declaration list is `TOOL_REORDER` (SAVINGS.md finding 3). (ADR-035.)
 - M6.7 Hardening before G6: retention job, upstream URL validation (REQ-SEC-03), log redaction filter. (ADR-033.)
 - M6.11 Semantic lookups exclude calls the provider rejected: `upstream_failed` in `/pcg/metrics` (SAVINGS.md finding 4). (ADR-037.)
+- M6.12 Request records retention: the retention job deletes records older than `PCG_RECORD_RETENTION_D` days (default 30). (ADR-038.)
 - G6 passed 2026-12-05 (`reviews/phase-6-gate.md`).
 
 Gate G6
