@@ -280,6 +280,7 @@ pre-commit (`uv run pre-commit install`).
 | [HANDOFF.md](docs/HANDOFF.md) | Current state and next action |
 | [CHANGELOG.md](docs/CHANGELOG.md) | What changed, in order |
 | [SAVINGS.md](docs/SAVINGS.md) | Measured savings on live agent runs, and how to reproduce them |
+| [UPGRADING.md](docs/UPGRADING.md) | Upgrades that need more than a new image, such as Postgres 17 to 19 |
 
 ## Contributing
 
