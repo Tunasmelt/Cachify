@@ -10,9 +10,10 @@ Steps for upgrades that need more than pulling a new image. Release-by-release c
 
 ## Postgres 17 to 19 (docker compose)
 
-Applies once `docker-compose.yml` moves the `db` service from `postgres:17` to `postgres:19`.
-Until then this note describes what that change needs; Dependabot's #52 bumps only the image
-and is not mergeable as it stands (see "Why a new volume").
+Applies when updating a compose deployment from a Cachify version whose `docker-compose.yml`
+runs `postgres:17` (0.1.2 and earlier) to one that runs `postgres:19` (M6.16, ADR-039). The
+new compose file mounts a new `postgres` volume, so without these steps the gateway starts on
+an empty database; the old data is not touched and stays in `cachify_pgdata`.
 
 A major version cannot read the previous one's data files, so the data is dumped from 17 and
 restored into 19. Records are hashes, token counts and labels (no prompt text), and the
@@ -78,8 +79,8 @@ Docker prefixes volumes with the compose project name, so on disk they are `cach
    docker compose down
    ```
 
-3. **Switch to the new compose file**: pull the Cachify version whose `docker-compose.yml` uses
-   `postgres:19` and the `postgres` volume, or make the change shown above yourself.
+3. **Switch to the new compose file**: update to the Cachify version whose `docker-compose.yml`
+   uses `postgres:19` and the `postgres` volume (the release after 0.1.2).
 
 4. **Start Postgres 19 alone.** It initializes an empty `pcg` database in the new volume:
 

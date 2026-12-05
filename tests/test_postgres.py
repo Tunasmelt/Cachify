@@ -3,7 +3,7 @@
 ``pytest -m postgres --postgres`` with ``PCG_TEST_POSTGRES_URL`` set to an empty, throwaway
 database (for example ``postgresql+psycopg://pcg:...@127.0.0.1:5432/pcg_test``). Every test
 drops and recreates the ``public`` schema, so never point it at a database you care about. CI
-runs it against a ``postgres:17`` service container.
+runs it against a ``postgres:19`` service container.
 """
 
 import io
