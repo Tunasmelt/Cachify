@@ -6,7 +6,7 @@ import re
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from time import perf_counter
 from urllib.parse import urlencode
@@ -237,21 +237,33 @@ async def _cleanup_loop(cache: SemanticCache, interval_s: float) -> None:
 
 
 def purge_expired_content(
-    store: RequestStore, semantic_on: bool, now: datetime | None = None
-) -> tuple[int, int]:
-    """The retention job (ADR-033): (excerpts cleared, bodies deleted) that expired by ``now``.
+    store: RequestStore,
+    semantic_on: bool,
+    now: datetime | None = None,
+    *,
+    record_retention_d: int = 0,
+) -> tuple[int, int, int]:
+    """The retention job (ADR-033, ADR-038): (excerpts cleared, bodies deleted, records deleted)
+    as of ``now``.
 
     Diff excerpts always. Stored semantic bodies only when the semantic cache is off: when it
     is on, its own cleanup removes bodies and vectors together. Text never outlives its expiry
-    because a feature was switched off (G-5).
+    because a feature was switched off (G-5). Request records (with their segments and bust
+    events) older than ``record_retention_d`` days, unless it is 0.
     """
-    stamp = (now or datetime.now(UTC)).isoformat()
+    at = now or datetime.now(UTC)
+    stamp = at.isoformat()
     excerpts = store.purge_expired_excerpts(stamp)
     bodies = 0 if semantic_on else store.purge_expired_semantic(stamp)
-    return excerpts, bodies
+    records = 0
+    if record_retention_d:
+        records = store.purge_old_records((at - timedelta(days=record_retention_d)).isoformat())
+    return excerpts, bodies, records
 
 
-async def _retention_loop(store: RequestStore, semantic_on: bool, interval_s: float) -> None:
+async def _retention_loop(
+    store: RequestStore, semantic_on: bool, interval_s: float, record_retention_d: int
+) -> None:
     """Run the retention job at startup and then every ``interval_s``; fail-open."""
     while True:
         purged = await aguard(
@@ -260,13 +272,14 @@ async def _retention_loop(store: RequestStore, semantic_on: bool, interval_s: fl
             purge_expired_content,
             store,
             semantic_on,
+            record_retention_d=record_retention_d,
             default=None,
         )
         if purged is not None and any(purged):
             guard(
                 "logging",
                 logger.info,
-                "retention excerpts=%d bodies=%d",
+                "retention excerpts=%d bodies=%d records=%d",
                 *purged,
                 default=None,
             )
@@ -344,7 +357,12 @@ def create_app(
             if store is not None:
                 loops.append(
                     asyncio.create_task(
-                        _retention_loop(store, semantic is not None, settings.retention_interval_s)
+                        _retention_loop(
+                            store,
+                            semantic is not None,
+                            settings.retention_interval_s,
+                            settings.record_retention_d,
+                        )
                     )
                 )
             try:

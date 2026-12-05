@@ -178,7 +178,8 @@ input per million tokens; there is no built-in price table. Diagnoses are `MODEL
 `SERIALIZATION`, `TOOL_REORDER`, `VOLATILE_VALUE` (timestamp or UUID), `VOLATILE_PREFIX` (the same
 segment changes request after request), `HISTORY_REWRITE` and `PREFIX_EDIT`. Excerpts exist only in
 `full` log mode, are hidden once they pass `PCG_BODY_RETENTION_H`, and are deleted by the
-retention job soon after. The trace format is described
+retention job soon after. The job also deletes request records older than
+`PCG_RECORD_RETENTION_D` days (default 30; 0 keeps them). The trace format is described
 in `src/pcg/replay.py`.
 
 The same data is served over HTTP by the admin API (bearer `PCG_ADMIN_TOKEN`, at least 16

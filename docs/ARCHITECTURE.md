@@ -184,7 +184,7 @@ bodies(
 
 Vector entries live in the vector backend, not the relational store (M4.2).
 
-Built so far: `requests` (with `classification`, `diagnosis`, since M4.4 `semantic` and `similarity`, and since M5.1 `fingerprint`, `semantic_entry_id` and `saved_input_tokens` / `saved_output_tokens`; `semantic` is `hit` | `miss` | `bypass` | `ineligible`, NULL when the semantic cache is off), `segments`, `bust_events` (with `created_at` and `expires_at`; `segment_idx` is NULL for a model change) and `semantic_responses` (the ResponseStore, in place of the planned `cache_entries`), via Alembic migrations 0001-0009. `bodies` is planned. The `requests` table is defined twice (SQLAlchemy Table and migration 0001); see ADR-015.
+Built so far: `requests` (with `classification`, `diagnosis`, since M4.4 `semantic` and `similarity`, and since M5.1 `fingerprint`, `semantic_entry_id` and `saved_input_tokens` / `saved_output_tokens`; `semantic` is `hit` | `miss` | `bypass` | `ineligible`, NULL when the semantic cache is off), `segments`, `bust_events` (with `created_at` and `expires_at`; `segment_idx` is NULL for a model change) and `semantic_responses` (the ResponseStore, in place of the planned `cache_entries`), via Alembic migrations 0001-0010 (0010 indexes `requests.created_at` for the retention job). `bodies` is planned. The `requests` table is defined twice (SQLAlchemy Table and migration 0001); see ADR-015.
 
 Access control: single-tenant deployment in v1. No Supabase/RLS (ADR-007). Admin API protected by gateway token; every query filters by tenant_hash where applicable.
 
@@ -213,6 +213,7 @@ Access control: single-tenant deployment in v1. No Supabase/RLS (ADR-007). Admin
 | `PCG_LOG_MODE` | `off` \| `hash` \| `full`. |
 | `PCG_BODY_RETENTION_H` | Retention window for diff excerpts (default 24 h). |
 | `PCG_RETENTION_INTERVAL_S` | How often the retention job clears expired excerpts and, with the semantic cache off, expired stored bodies (default 300; ADR-033). |
+| `PCG_RECORD_RETENTION_D` | Request records (`requests` with their `segments` and `bust_events`) older than this many days are deleted by the retention job (default 30; 0 keeps them forever). Must cover `PCG_LINEAGE_WINDOW_S` and `PCG_AUTOPREFIX_CACHE_TTL_MAX_S` (ADR-038). |
 | `PCG_GATEWAY_URL` | Dashboard only: where the gateway's admin API listens (default `http://127.0.0.1:8080`). |
 | `PCG_DASHBOARD_INSECURE_COOKIE` | Dashboard only: `1` drops the cookie's `secure` flag so a production build works over plain http on localhost. |
 | `PCG_LINEAGE_WINDOW_REQUESTS`, `PCG_LINEAGE_WINDOW_S` | Prefix-inference window: compare against at most this many recent same-tenant, same-model requests (default 50) no older than this many seconds (default 3600). |

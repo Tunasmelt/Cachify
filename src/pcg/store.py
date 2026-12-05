@@ -63,6 +63,7 @@ requests = Table(
     Column("saved_output_tokens", Integer, nullable=True),  # on hits: its output
     Index("ix_requests_tenant_hash_created_at", "tenant_hash", "created_at"),
     Index("ix_requests_tenant_hash_session_id", "tenant_hash", "session_id", "created_at"),
+    Index("ix_requests_created_at", "created_at"),  # the retention job, ADR-038
 )
 segments = Table(
     "segments",
@@ -469,6 +470,27 @@ class RequestStore:
         )
         with self.write_lock, self.engine.begin() as connection:
             return connection.execute(statement).rowcount or 0
+
+    def purge_old_records(self, before: str) -> int:
+        """Delete requests created before ``before`` (ISO-8601 UTC) with their segments and bust
+        events; the number of requests deleted (ADR-038). Batched, one transaction per batch, so
+        record writes are never held up for long."""
+        query = (
+            select(requests.c.id)
+            .where(requests.c.created_at < before)
+            .order_by(requests.c.created_at)
+            .limit(_BATCH)
+        )
+        deleted = 0
+        while True:
+            with self.write_lock, self.engine.begin() as connection:
+                batch: list[str] = list(connection.scalars(query))
+                if not batch:
+                    return deleted
+                connection.execute(segments.delete().where(segments.c.request_id.in_(batch)))
+                connection.execute(bust_events.delete().where(bust_events.c.request_id.in_(batch)))
+                connection.execute(requests.delete().where(requests.c.id.in_(batch)))
+                deleted += len(batch)
 
     def count(self) -> int:
         with self.engine.connect() as connection:
