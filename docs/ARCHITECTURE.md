@@ -222,7 +222,7 @@ Access control: single-tenant deployment in v1. No Supabase/RLS (ADR-007). Admin
 - Dev: `uvicorn` locally, SQLite, Qdrant local mode (in-process, no Docker) or `memory` backend.
 - Test/CI: GitHub Actions (ADR-014). Same as dev; recorded upstream fixtures, in-process/`memory` vector backend, no cloud credentials. Live provider and Qdrant Cloud tests only in the manual `integration.yml` using repo secrets.
 - Release: a `v*` tag triggers `release.yml`: build the image, scan it with Trivy, migrate a Postgres service container and check for drift, start the gateway against it, then push `ghcr.io/tunasmelt/cachify` (ADR-031). Nothing is deployed; operators run the image.
-- Self-hosted: `docker compose up -d` runs the gateway image with `postgres:17` (`docker-compose.yml`). The image runs as a non-root user, ships the embedding model for offline use, and works on a read-only filesystem.
+- Self-hosted: `docker compose up -d` runs the gateway image with `postgres:19` (`docker-compose.yml`, data in the `postgres` volume at `/var/lib/postgresql`; upgrading from 17: `docs/UPGRADING.md`). The image runs as a non-root user, ships the embedding model for offline use, and works on a read-only filesystem.
 - Hosted vector store: Qdrant Cloud cluster (ADR-010). Credentials via `PCG_VECTOR_URL` / `PCG_VECTOR_API_KEY` from a gitignored `.env`; never committed, never logged.
 
 ## Source-of-truth rules
