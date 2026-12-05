@@ -181,6 +181,7 @@ Returns `RequestDetail`.
 | `misses` | integer |  |
 | `bypassed` | integer |  |
 | `ineligible` | integer |  |
+| `upstream_failed` | integer | Misses whose provider call then failed (non-2xx or no answer), such as a 429 or 503 the client retried; not counted in lookups, misses or hit_ratio. |
 | `hit_ratio` | number or null | hits / lookups. |
 | `saved_input_tokens` | integer |  |
 | `saved_output_tokens` | integer |  |

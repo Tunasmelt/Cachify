@@ -229,6 +229,10 @@ class SemanticCacheMetrics(BaseModel):
     misses: int
     bypassed: int
     ineligible: int
+    upstream_failed: int = Field(
+        description="Misses whose provider call then failed (non-2xx or no answer), such as a "
+        "429 or 503 the client retried; not counted in lookups, misses or hit_ratio."
+    )
     hit_ratio: float | None = Field(description="hits / lookups.")
     saved_input_tokens: int
     saved_output_tokens: int
