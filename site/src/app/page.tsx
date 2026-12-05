@@ -128,6 +128,14 @@ export default function Home() {
               a reordered tool list, re-serialized JSON.
             </p>
           </div>
+          <img
+            className="shot"
+            src="/dashboard-overview.png"
+            width={2560}
+            height={1260}
+            loading="lazy"
+            alt="The Cachify dashboard after the live run: 60.5% provider cache hit ratio, 3 cache busts with 29,895 tokens lost, and requests grouped by class and diagnosis."
+          />
           <ul className="feature-list">
             <li>
               <h3>Your keys stay yours</h3>

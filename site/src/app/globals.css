@@ -452,3 +452,12 @@ td code {
     transition: none !important;
   }
 }
+
+.shot {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: var(--s8);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
