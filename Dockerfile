@@ -1,7 +1,7 @@
 # Cachify gateway image (M6.3, ADR-031). Build: docker build -t cachify .
 # Base images are pinned by digest; Dependabot's docker ecosystem keeps them current.
 
-FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
+FROM ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 AS uv
 
 FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS build
 COPY --from=uv /uv /usr/local/bin/uv
